@@ -1,27 +1,44 @@
 // Synthesised rink sounds: stone rumble, brush swish and the clack of granite.
 let ctx = null;
 let rumbleGain = null;
+let brushGain = null;
 let muted = false;
-export function toggleMute() { muted = !muted; if (muted && rumbleGain) rumbleGain.gain.value = 0; return muted; }
+export function toggleMute() {
+  muted = !muted;
+  if (muted) {
+    if (rumbleGain) rumbleGain.gain.value = 0;
+    if (brushGain) brushGain.gain.value = 0;
+  }
+  return muted;
+}
 export function isMuted() { return muted; }
 
 export function ensureAudio() {
-  if (ctx) return;
+  if (ctx) {
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    return;
+  }
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * 0.5;
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 420;
-    rumbleGain = ctx.createGain();
-    rumbleGain.gain.value = 0;
-    source.connect(filter).connect(rumbleGain).connect(ctx.destination);
-    source.start();
+    const makeLoop = (type, freq, q) => {
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = freq;
+      filter.Q.value = q;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      source.connect(filter).connect(gain).connect(ctx.destination);
+      source.start();
+      return gain;
+    };
+    rumbleGain = makeLoop("lowpass", 420, 0.6);   // granite on pebble
+    brushGain = makeLoop("bandpass", 2600, 0.8);  // brush bristles on ice
   } catch {
     ctx = null;
   }
@@ -29,8 +46,13 @@ export function ensureAudio() {
 
 export function setRumble(level, sweeping) {
   if (!ctx || !rumbleGain || muted) return;
-  const target = Math.min(0.16, level * (sweeping ? 1.7 : 1));
+  const target = Math.min(0.16, level);
   rumbleGain.gain.setTargetAtTime(target, ctx.currentTime, 0.08);
+  if (brushGain) {
+    // Swish pulses with the brush strokes while sweeping.
+    const swish = sweeping ? 0.05 + 0.035 * Math.sin(ctx.currentTime * 22) : 0;
+    brushGain.gain.setTargetAtTime(Math.max(0, swish), ctx.currentTime, 0.05);
+  }
 }
 
 export function clack(strength = 1) {
@@ -38,9 +60,9 @@ export function clack(strength = 1) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = "triangle";
-  osc.frequency.setValueAtTime(1900, ctx.currentTime);
+  osc.frequency.setValueAtTime(1500 + strength * 700, ctx.currentTime);
   osc.frequency.exponentialRampToValueAtTime(640, ctx.currentTime + 0.07);
-  gain.gain.setValueAtTime(0.22 * strength, ctx.currentTime);
+  gain.gain.setValueAtTime(0.24 * Math.max(0.15, strength), ctx.currentTime);
   gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.11);
   osc.connect(gain).connect(ctx.destination);
   osc.start();
