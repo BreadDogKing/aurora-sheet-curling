@@ -6,7 +6,7 @@
 //   world y = across the sheet (118..638, centre 378)
 // The render transform rotates that into a vertical screen sheet:
 //   screenX = 640 + (wy - 378) * s
-//   screenY = 384 - (wx - camX) * s
+//   screenY = SHEET_CY - (wx - camX) * s
 // so world +x points UP-screen and world +y points screen-RIGHT. A stone
 // with spin > 0 curls toward +wy, i.e. it bends right on screen.
 // Camera mode s = 0.82 with camX = state.camera.x; overview s = 0.60 with
@@ -18,12 +18,29 @@ import { scoreEnd, simulateShot, speedOf } from "./physics.js";
 import { isHumanControlled, modeLabel } from "./match.js";
 
 // Centre column the sheet is drawn in (1280x720 logical layout).
-export const SHEET_SCREEN = { x: 360, y: 64, w: 560, h: 640, width: 560, height: 640 };
+export const SHEET_SCREEN = { x: 356, y: 94, w: 568, h: 620, width: 568, height: 620 };
+export const SHEET_CY = 404; // vertical centre of the sheet column
 export const PANEL_X = 16; // left panel x (kept for older importers)
 
 const CAMERA_SCALE = 0.82;
-const OVERVIEW_SCALE = 0.60;
-const OVERVIEW_CAM_X = 570;
+const OVERVIEW_SCALE = 0.43;
+export const OVERVIEW_CAM_X = 770;
+export const AIM_CAM_X = 430;   // fixed aim frame: hack + curl path, never drifts
+export const HOUSE_CAM_X = 1160;
+
+// Camera contract (user feedback): the camera NEVER moves on its own.
+// Aim/idle frames are pinned to AIM_CAM_X; it only follows while a stone
+// is actually sliding, and freezes where it is when the stone stops.
+export function nextCameraX(state, dt) {
+  const cam = state.camera || { x: AIM_CAM_X };
+  if (cam.overview) return OVERVIEW_CAM_X;
+  if (state.phase === "sliding" && state.running) {
+    const target = Math.max(430, Math.min(1215, state.running.x + 110));
+    return cam.x + (target - cam.x) * Math.min(1, dt * 3.2);
+  }
+  if (state.phase === "aim") return AIM_CAM_X;
+  return cam.x; // endBreak / matchOver: hold the house frame, no drift
+}
 
 // Clickable controls in the left/right panels; main.js hit-tests the same
 // boxes. Nothing overlaps the centre sheet (x 360..920). Sweep controls are
@@ -31,16 +48,17 @@ const OVERVIEW_CAM_X = 570;
 // static caption; the draw code substitutes live text (turn/mode/…) where
 // the state changes it.
 export const BUTTONS = [
-  { id: "turn", x: 32, y: 524, w: 252, h: 32, label: "Turn: in-turn ↻" },
-  { id: "mode", x: 32, y: 562, w: 122, h: 32, label: "Mode: vs AI" },
-  { id: "difficulty", x: 162, y: 562, w: 122, h: 32, label: "Level: Club" },
-  { id: "view", x: 32, y: 600, w: 122, h: 32, label: "View: Camera" },
-  { id: "help", x: 162, y: 600, w: 122, h: 32, label: "? Help" },
-  { id: "mute", x: 32, y: 638, w: 122, h: 32, label: "Mute" },
-  { id: "restart", x: 162, y: 638, w: 122, h: 32, label: "Restart" },
-  { id: "sweepL", x: 956, y: 548, w: 92, h: 64, label: "◀ SWEEP\nLEFT (Q)" },
-  { id: "sweep", x: 1056, y: 548, w: 92, h: 64, label: "SWEEP\nHold SPACE" },
-  { id: "sweepR", x: 1156, y: 548, w: 92, h: 64, label: "SWEEP ▶\nRIGHT (E)" },
+  { id: "pause", x: 1176, y: 16, w: 80, h: 54, label: "PAUSE" },
+  { id: "turn", x: 26, y: 496, w: 306, h: 44, label: "Turn: in-turn" },
+  { id: "mode", x: 26, y: 548, w: 149, h: 44, label: "Mode: vs AI" },
+  { id: "difficulty", x: 183, y: 548, w: 149, h: 44, label: "Level: Club" },
+  { id: "view", x: 26, y: 600, w: 149, h: 44, label: "View: Camera" },
+  { id: "help", x: 183, y: 600, w: 149, h: 44, label: "? Help" },
+  { id: "mute", x: 26, y: 652, w: 149, h: 44, label: "Mute" },
+  { id: "restart", x: 183, y: 652, w: 149, h: 44, label: "Restart" },
+  { id: "sweepL", x: 948, y: 588, w: 96, h: 72, label: "SWEEP" },
+  { id: "sweep", x: 1052, y: 588, w: 96, h: 72, label: "SWEEP" },
+  { id: "sweepR", x: 1156, y: 588, w: 96, h: 72, label: "SWEEP" },
 ];
 
 // --- View transform -------------------------------------------------------
@@ -53,20 +71,20 @@ function viewOf(state) {
     // No camera preset (older scenes): frame the action sensibly. Aim frames
     // hack..house together; a break frames the house.
     if (state && state.phase === "sliding" && state.running) camX = state.running.x;
-    else if (state && (state.phase === "endBreak" || state.phase === "matchOver")) camX = 820;
-    else camX = 522;
+    else if (state && (state.phase === "endBreak" || state.phase === "matchOver")) camX = HOUSE_CAM_X;
+    else camX = AIM_CAM_X;
   }
-  return { s: CAMERA_SCALE, camX: Math.max(100, Math.min(1050, camX)), overview: false };
+  return { s: CAMERA_SCALE, camX: Math.max(100, Math.min(1410, camX)), overview: false };
 }
 
 export function worldToScreen(state, wx, wy) {
   const { s, camX } = viewOf(state);
-  return { x: 640 + (wy - HOUSE.y) * s, y: 384 - (wx - camX) * s, s };
+  return { x: 640 + (wy - HOUSE.y) * s, y: SHEET_CY - (wx - camX) * s, s };
 }
 
 export function screenToWorld(state, p) {
   const { s, camX } = viewOf(state);
-  return { x: camX + (384 - p.y) / s, y: HOUSE.y + (p.x - 640) / s, s };
+  return { x: camX + (SHEET_CY - p.y) / s, y: HOUSE.y + (p.x - 640) / s, s };
 }
 
 // Mouse aim: pointer (screen) -> world aim angle from the hack, clamped to
@@ -79,8 +97,43 @@ export function screenAimAngle(state, p) {
 
 // --- Small drawing helpers ------------------------------------------------
 
-const FONT = "'Segoe UI', sans-serif";
+// Design system — BOLD sports-broadcast refactor (UI/UX Pro Max library
+// evidence, persisted in design-system/aurora-sheet/MASTER.md + tokens.css):
+// Sports Team/Club palette primary #DC2626 / secondary #EF4444, championship
+// gold #FBBF24 (color search: team red + championship gold); Bebas Neue
+// headings (Bold Statement) + Barlow Condensed/Barlow (Sports/Fitness);
+// frosted translucent layered glass panels; 44pt touch targets, 8px spacing.
+// No external requests: local font stacks only, condensed fallbacks first.
+const FONT = "'Barlow', 'Source Sans 3', 'Segoe UI', system-ui, sans-serif";
+const DISPLAY = "'Bebas Neue', 'Barlow Condensed', 'Arial Narrow', 'Segoe UI', sans-serif";
 function font(weight, size) { return `${weight} ${size}px ${FONT}`; }
+function display(size) { return `700 ${size}px ${DISPLAY}`; }
+// Shrink display type to fit its block: condensed stacks (Bebas/Arial
+// Narrow) fit at full size; wide fallbacks scale down instead of spilling.
+function fitDisplay(ctx, text, maxW, size) {
+  let sz = size;
+  ctx.font = display(sz);
+  const w = ctx.measureText(text).width;
+  if (w > maxW) { sz = Math.max(11, Math.floor(size * maxW / w)); ctx.font = display(sz); }
+  return sz;
+}
+const TOKENS = {
+  ink: "#ffffff", muted: "#d8d8dc", faint: "#a9a9b0",
+  glassTop: "rgba(26,26,30,0.94)", glassBottom: "rgba(8,8,10,0.96)",
+  border: "rgba(255,255,255,0.30)", accent: "#DC2626", accent2: "#EF4444",
+  gold: "#FBBF24", radius: 10, space: 8,
+};
+
+// Broadcast parallelogram (skewed block) — the signature shape of the HUD.
+function skewRect(ctx, x, y, w, h, skew = 12) {
+  ctx.beginPath();
+  ctx.moveTo(x + skew, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w - skew, y + h);
+  ctx.lineTo(x, y + h);
+  ctx.closePath();
+}
+
 
 function roundRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
@@ -93,14 +146,50 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function panel(ctx, x, y, w, h) {
-  roundRect(ctx, x, y, w, h, 18);
-  ctx.fillStyle = "rgba(6,24,43,0.88)";
+function panel(ctx, x, y, w, h, rule = TOKENS.accent) {
+  // Near-black frosted glass (not blue): layered translucent fill, white
+  // hairline, and a thick broadcast top rule — red over gold.
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.6)";
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  roundRect(ctx, x, y, w, h, TOKENS.radius);
+  const g = ctx.createLinearGradient(x, y, x, y + h);
+  g.addColorStop(0, TOKENS.glassTop);
+  g.addColorStop(1, TOKENS.glassBottom);
+  ctx.fillStyle = g;
   ctx.fill();
-  ctx.strokeStyle = "rgba(120,210,240,0.35)";
-  ctx.lineWidth = 1.5;
+  ctx.restore();
+  ctx.save();
+  roundRect(ctx, x, y, w, h, TOKENS.radius);
+  ctx.clip();
+  ctx.fillStyle = rule;
+  ctx.fillRect(x, y, w, 7);
+  ctx.fillStyle = TOKENS.gold;
+  ctx.fillRect(x, y + 7, w, 3);
+  ctx.fillStyle = "rgba(255,255,255,0.05)"; // glass sheen
+  ctx.fillRect(x, y + 10, w, 30);
+  ctx.restore();
+  roundRect(ctx, x, y, w, h, TOKENS.radius);
+  ctx.strokeStyle = TOKENS.border;
+  ctx.lineWidth = 1.6;
   ctx.stroke();
 }
+
+// Section header: skewed red parallelogram, white condensed caps.
+function sectionLabel(ctx, text, x, y, fill = TOKENS.accent) {
+  ctx.font = display(21);
+  const w = ctx.measureText(text).width + 34;
+  skewRect(ctx, x, y, w, 30, 10);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.fillStyle = TOKENS.gold;
+  ctx.fillRect(x + 10, y + 26, w - 20, 3);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(text, x + 17, y + 22);
+  return w;
+}
+
 
 function wrapPx(ctx, text, maxWidth) {
   const words = String(text || "").split(/\s+/).filter(Boolean);
@@ -117,78 +206,117 @@ function wrapPx(ctx, text, maxWidth) {
   return lines;
 }
 
-function drawButton(ctx, box, label, active) {
-  roundRect(ctx, box.x, box.y, box.w, box.h, 10);
-  ctx.fillStyle = active ? "rgba(25,194,166,0.38)" : "rgba(30,70,105,0.55)";
+function drawButton(ctx, box, label, active, opts = {}) {
+  // Chunky broadcast button: hard offset shadow, thick bottom edge, bold
+  // condensed caps. Active = red/gold fill, white text, pressed-in look.
+  const sweep = !!opts.sweep;
+  ctx.save();
+  if (active) ctx.translate(0, 2); // pressed
+  roundRect(ctx, box.x, box.y + 4, box.w, box.h, 8);
+  ctx.fillStyle = "rgba(0,0,0,0.65)";
   ctx.fill();
-  ctx.strokeStyle = active ? "#19c2a6" : "rgba(120,210,240,0.45)";
-  ctx.lineWidth = active ? 2 : 1.4;
+  roundRect(ctx, box.x, box.y, box.w, box.h, 8);
+  const g = ctx.createLinearGradient(box.x, box.y, box.x, box.y + box.h);
+  if (active && sweep) { g.addColorStop(0, "#FCD34D"); g.addColorStop(1, TOKENS.gold); }
+  else if (active || sweep) { g.addColorStop(0, TOKENS.accent2); g.addColorStop(1, TOKENS.accent); }
+  else { g.addColorStop(0, "#33333a"); g.addColorStop(1, "#1b1b1f"); }
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = active ? "#ffffff" : sweep ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.38)";
+  ctx.lineWidth = active ? 3 : 1.8;
   ctx.stroke();
-  ctx.fillStyle = "#e8f7ff";
+  ctx.fillStyle = active && sweep ? TOKENS.accent : TOKENS.gold;
+  ctx.fillRect(box.x + 8, box.y + box.h - 6, box.w - 16, 4);
+  if (active) { // pressed inner shadow line
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    ctx.fillRect(box.x + 4, box.y + 3, box.w - 8, 5);
+  }
+  ctx.fillStyle = active && sweep ? "#1a1200" : "#ffffff";
   ctx.textAlign = "center";
   const lines = String(label).split("\n");
   if (lines.length > 1) {
-    ctx.font = font(800, 15);
-    ctx.fillText(lines[0], box.x + box.w / 2, box.y + box.h / 2 - 2);
-    ctx.font = font(700, 12);
-    ctx.fillStyle = "#bfe9ff";
-    ctx.fillText(lines[1], box.x + box.w / 2, box.y + box.h / 2 + 16);
+    fitDisplay(ctx, lines[0], box.w - 14, sweep ? 27 : 22);
+    ctx.fillText(lines[0], box.x + box.w / 2, box.y + box.h / 2 - 1);
+    ctx.font = font(800, 13);
+    ctx.globalAlpha = 0.88;
+    ctx.fillText(lines[1], box.x + box.w / 2, box.y + box.h / 2 + 19);
+    ctx.globalAlpha = 1;
   } else {
-    ctx.font = font(700, 13);
-    ctx.fillText(label, box.x + box.w / 2, box.y + box.h / 2 + 4.5);
+    fitDisplay(ctx, label, box.w - 14, box.w < 100 ? 20 : 21);
+    ctx.fillText(label, box.x + box.w / 2, box.y + box.h / 2 + 7);
   }
   ctx.textAlign = "left";
+  ctx.restore();
 }
 
-// Gold hammer badge: readable even in a thumbnail.
-function drawHammerBadge(ctx, x, y) {
-  roundRect(ctx, x, y - 12, 88, 24, 12);
-  ctx.fillStyle = "#ffd166";
+// Gold hammer badge: big enough to read in a thumbnail.
+function drawHammerBadge(ctx, x, y, w = 118, h = 30) {
+  skewRect(ctx, x, y, w, h, 8);
+  ctx.fillStyle = TOKENS.gold;
   ctx.fill();
-  ctx.fillStyle = "#5c4300";
-  ctx.font = font(800, 11);
-  ctx.fillText("HAMMER", x + 23, y + 4);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
   ctx.save();
-  ctx.translate(x + 12, y - 3);
+  ctx.translate(x + 18, y + h / 2);
   ctx.rotate(-0.7);
-  ctx.fillStyle = "#5c4300";
-  ctx.fillRect(-1.5, 0, 3, 10);
-  ctx.fillRect(-5, -4, 10, 5);
+  ctx.fillStyle = "#1a1200";
+  ctx.fillRect(-2, -2, 4, 13);
+  ctx.fillRect(-7, -8, 14, 7);
   ctx.restore();
-  return 88;
+  ctx.fillStyle = "#1a1200";
+  ctx.font = display(19);
+  ctx.fillText("HAMMER", x + 32, y + h / 2 + 7);
+  return w;
 }
+
 
 // --- Backdrop -------------------------------------------------------------
 
 function drawBackdrop(ctx, now) {
+  // Dark arena (visibly not the old blue aurora): near-black bowl, diagonal
+  // red/gold light beams, crowd dot rows down both sides.
   const sky = ctx.createLinearGradient(0, 0, 0, VIEW.height);
-  sky.addColorStop(0, "#06182b");
-  sky.addColorStop(0.55, "#0a2438");
-  sky.addColorStop(1, "#07131f");
+  sky.addColorStop(0, "#101013");
+  sky.addColorStop(0.55, "#0a0a0c");
+  sky.addColorStop(1, "#050506");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  // Aurora ribbons drifting over the rink.
-  for (let band = 0; band < 3; band++) {
+  const beam = (x0, x1, color) => {
     ctx.beginPath();
-    for (let x = 0; x <= VIEW.width; x += 16) {
-      const y = 20 + band * 18 + Math.sin(x / 190 + now / 2600 + band * 1.7) * 13
-        + Math.sin(x / 57 - now / 1700) * 4;
-      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    ctx.moveTo(x0, 0); ctx.lineTo(x0 + 90, 0);
+    ctx.lineTo(x1 + 260, VIEW.height); ctx.lineTo(x1, VIEW.height);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  beam(-60, 240, "rgba(220,38,38,0.16)");
+  beam(180, 520, "rgba(251,191,36,0.07)");
+  beam(1010, 700, "rgba(220,38,38,0.13)");
+  beam(1240, 940, "rgba(251,191,36,0.06)");
+  // Crowd: deterministic dot rows in the side stands.
+  const crowdColors = ["rgba(255,255,255,0.55)", "rgba(251,191,36,0.5)",
+    "rgba(239,68,68,0.55)", "rgba(185,255,242,0.4)"];
+  for (let row = 0; row < 26; row++) {
+    for (let i = 0; i < 46; i++) {
+      const side = i % 2;
+      const x = side ? 952 + ((i * 53 + row * 29) % 316) : 14 + ((i * 47 + row * 31) % 316);
+      const y = 104 + row * 23 + ((i * 7) % 9);
+      ctx.fillStyle = crowdColors[(i + row) % 4];
+      ctx.beginPath();
+      ctx.arc(x, y, 2.4, 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.strokeStyle = ["rgba(46,255,190,0.18)", "rgba(80,200,255,0.14)", "rgba(190,120,255,0.10)"][band];
-    ctx.lineWidth = 18 - band * 4;
-    ctx.lineCap = "round";
-    ctx.stroke();
   }
-  ctx.fillStyle = "rgba(255,255,255,0.75)";
-  for (let i = 0; i < 70; i++) {
-    const x = (i * 173) % VIEW.width;
-    const y = (i * 89) % 90;
-    ctx.globalAlpha = 0.2 + ((i * 13) % 10) / 20;
-    ctx.fillRect(x, y, 1.6, 1.6);
+  // Arena light glints along the top.
+  ctx.fillStyle = "rgba(255,255,255,0.8)";
+  for (let i = 0; i < 24; i++) {
+    ctx.globalAlpha = 0.25 + ((i * 13) % 10) / 18;
+    ctx.fillRect(30 + i * 52, 6 + (i % 3) * 4, 22, 2.4);
   }
   ctx.globalAlpha = 1;
 }
+
 
 // --- The vertical sheet ---------------------------------------------------
 
@@ -204,39 +332,39 @@ function drawSheetBase(ctx, state, view) {
   const { s, camX } = view;
   const iceLeft = 640 - (SHEET.height / 2) * s;
   const iceRight = 640 + (SHEET.height / 2) * s;
-  const iceTop = 384 - (SHEET.x + SHEET.width - camX) * s;
-  const iceBottom = 384 - (SHEET.x - camX) * s;
-  const W = (wx, wy) => ({ x: 640 + (wy - HOUSE.y) * s, y: 384 - (wx - camX) * s });
+  const iceTop = SHEET_CY - (SHEET.x + SHEET.width - camX) * s;
+  const iceBottom = SHEET_CY - (SHEET.x - camX) * s;
+  const W = (wx, wy) => ({ x: 640 + (wy - HOUSE.y) * s, y: SHEET_CY - (wx - camX) * s });
 
   // Boards / stands filling the centre column around the ice strip.
   ctx.save();
-  roundRect(ctx, SHEET_SCREEN.x, SHEET_SCREEN.y, SHEET_SCREEN.w, SHEET_SCREEN.h, 22);
+  roundRect(ctx, SHEET_SCREEN.x, SHEET_SCREEN.y, SHEET_SCREEN.w, SHEET_SCREEN.h, 14);
   ctx.clip();
   const board = ctx.createLinearGradient(SHEET_SCREEN.x, 0, SHEET_SCREEN.x + SHEET_SCREEN.w, 0);
-  board.addColorStop(0, "#123650");
-  board.addColorStop(0.5, "#1d4c6e");
-  board.addColorStop(1, "#123650");
+  board.addColorStop(0, "#0c0c0e");
+  board.addColorStop(0.5, "#1e1e22");
+  board.addColorStop(1, "#0c0c0e");
   ctx.fillStyle = board;
   ctx.fillRect(SHEET_SCREEN.x, SHEET_SCREEN.y, SHEET_SCREEN.w, SHEET_SCREEN.h);
   // Crowd speckle in the side stands (deterministic).
   for (let i = 0; i < 260; i++) {
     const side = i % 2;
-    const x = side ? 866 + ((i * 37) % 44) : 370 + ((i * 41) % 44);
-    const y = 76 + ((i * 67) % 616);
-    ctx.fillStyle = ["rgba(185,255,242,0.5)", "rgba(255,217,210,0.5)", "rgba(255,209,102,0.45)", "rgba(190,225,250,0.5)"][i % 4];
+    const x = side ? 884 + ((i * 37) % 32) : 366 + ((i * 41) % 32);
+    const y = 106 + ((i * 67) % 596);
+    ctx.fillStyle = ["rgba(255,255,255,0.6)", "rgba(251,191,36,0.55)", "rgba(239,68,68,0.6)", "rgba(185,255,242,0.45)"][i % 4];
     ctx.beginPath();
     ctx.arc(x, y, 2.1, 0, Math.PI * 2);
     ctx.fill();
   }
   // Vertical ad boards along both rails.
-  for (const [x, team, word] of [[420, TEAMS[0], "AURORA"], [846, TEAMS[1], "EMBER"]]) {
-    ctx.fillStyle = "rgba(5,20,36,0.55)";
-    ctx.fillRect(x, SHEET_SCREEN.y, 14, SHEET_SCREEN.h);
-    ctx.save();
-    ctx.translate(x + 10, 384);
-    ctx.rotate(-Math.PI / 2);
+  for (const [x, team, word] of [[404, TEAMS[0], "AURORA"], [860, TEAMS[1], "EMBER"]]) {
     ctx.fillStyle = team.color;
-    ctx.font = font(800, 13);
+    ctx.fillRect(x, SHEET_SCREEN.y, 16, SHEET_SCREEN.h);
+    ctx.save();
+    ctx.translate(x + 10, SHEET_CY);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = display(17);
     ctx.textAlign = "center";
     ctx.fillText(`${word}  ·  ${word}  ·  ${word}`, 0, 0);
     ctx.restore();
@@ -248,9 +376,9 @@ function drawSheetBase(ctx, state, view) {
   ctx.shadowColor = "rgba(0,0,0,0.55)";
   ctx.shadowBlur = 26;
   const ice = ctx.createLinearGradient(0, iceTop, 0, iceBottom);
-  ice.addColorStop(0, "#eef8fc");
-  ice.addColorStop(0.5, "#d9eef7");
-  ice.addColorStop(1, "#c6e1f0");
+  ice.addColorStop(0, "#f4f7f9");
+  ice.addColorStop(0.5, "#e2ebf0");
+  ice.addColorStop(1, "#cfdde6");
   ctx.fillStyle = ice;
   ctx.fillRect(iceLeft, iceTop, iceRight - iceLeft, iceBottom - iceTop);
   ctx.restore();
@@ -269,22 +397,22 @@ function drawSheetBase(ctx, state, view) {
   }
   // Aurora sheen mirrored on the ice.
   const sheen = ctx.createLinearGradient(iceLeft, iceTop, iceRight, iceBottom);
-  sheen.addColorStop(0, "rgba(46,255,190,0.10)");
+  sheen.addColorStop(0, "rgba(251,191,36,0.05)");
   sheen.addColorStop(0.45, "rgba(255,255,255,0)");
-  sheen.addColorStop(1, "rgba(80,200,255,0.10)");
+  sheen.addColorStop(1, "rgba(220,38,38,0.08)");
   ctx.fillStyle = sheen;
   ctx.fillRect(iceLeft, iceTop, iceRight - iceLeft, iceBottom - iceTop);
 
   // Free guard zone: hog line to the front of the house.
   const fgzTop = W(HOUSE.x - HOUSE.radii[0], HOUSE.y).y;
   const fgzBottom = W(HOG_LINE_X, HOUSE.y).y;
-  ctx.fillStyle = "rgba(255,209,102,0.13)";
+  ctx.fillStyle = "rgba(251,191,36,0.12)";
   ctx.fillRect(iceLeft, fgzTop, iceRight - iceLeft, fgzBottom - fgzTop);
   ctx.save();
   ctx.translate(iceLeft + 16, (fgzTop + fgzBottom) / 2);
   ctx.rotate(-Math.PI / 2);
-  ctx.fillStyle = "rgba(120,90,20,0.6)";
-  ctx.font = font(700, 11);
+  ctx.fillStyle = "rgba(120,80,0,0.75)";
+  ctx.font = display(14);
   ctx.textAlign = "center";
   ctx.fillText("FREE GUARD ZONE", 0, 0);
   ctx.restore();
@@ -306,7 +434,7 @@ function drawSheetBase(ctx, state, view) {
   ctx.stroke();
 
   // House rings: blue, white, red, button.
-  const ringColors = ["#2b6cb0", "#f7fafc", "#d64541", "#f7fafc"];
+  const ringColors = ["#1e40af", "#ffffff", "#DC2626", "#ffffff"];
   HOUSE.radii.forEach((radius, i) => {
     ctx.beginPath();
     ctx.arc(houseC.x, houseC.y, radius * s, 0, Math.PI * 2);
@@ -318,11 +446,11 @@ function drawSheetBase(ctx, state, view) {
   });
   ctx.beginPath();
   ctx.arc(houseC.x, houseC.y, Math.max(3, 5 * s), 0, Math.PI * 2);
-  ctx.fillStyle = "#2b6cb0";
+  ctx.fillStyle = "#FBBF24";
   ctx.fill();
 
   // Hog line and back line.
-  ctx.fillStyle = "rgba(214,69,65,0.85)";
+  ctx.fillStyle = "#DC2626";
   ctx.fillRect(iceLeft, W(HOG_LINE_X, HOUSE.y).y - 3, iceRight - iceLeft, 6);
   ctx.fillRect(iceLeft, W(BACK_LINE_X, HOUSE.y).y - 2, iceRight - iceLeft, 4);
 
@@ -335,8 +463,8 @@ function drawSheetBase(ctx, state, view) {
   }
 
   // Line labels, kept inside the ice.
-  ctx.fillStyle = "rgba(51,65,85,0.75)";
-  ctx.font = font(700, 11);
+  ctx.fillStyle = "rgba(30,30,34,0.8)";
+  ctx.font = display(15);
   ctx.textAlign = "right";
   ctx.fillText("HOG LINE", iceRight - 8, W(HOG_LINE_X, HOUSE.y).y - 8);
   ctx.fillText("BACK", iceRight - 8, W(BACK_LINE_X, HOUSE.y).y - 8);
@@ -346,8 +474,8 @@ function drawSheetBase(ctx, state, view) {
   ctx.restore(); // ice clip
 
   // Ice edge rails.
-  ctx.strokeStyle = "rgba(180,225,250,0.85)";
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(iceLeft, Math.max(iceTop, SHEET_SCREEN.y));
   ctx.lineTo(iceLeft, Math.min(iceBottom, SHEET_SCREEN.y + SHEET_SCREEN.h));
@@ -359,39 +487,43 @@ function drawSheetBase(ctx, state, view) {
   if (!view.overview) {
     for (const [y0, flip] of [[SHEET_SCREEN.y, 1], [SHEET_SCREEN.y + SHEET_SCREEN.h, -1]]) {
       const fade = ctx.createLinearGradient(0, y0, 0, y0 + flip * 44);
-      fade.addColorStop(0, "rgba(6,24,43,0.45)");
-      fade.addColorStop(1, "rgba(6,24,43,0)");
+      fade.addColorStop(0, "rgba(5,5,6,0.5)");
+      fade.addColorStop(1, "rgba(5,5,6,0)");
       ctx.fillStyle = fade;
       ctx.fillRect(SHEET_SCREEN.x, Math.min(y0, y0 + flip * 44), SHEET_SCREEN.w, 44);
     }
   }
   ctx.restore(); // sheet-screen clip
-  roundRect(ctx, SHEET_SCREEN.x, SHEET_SCREEN.y, SHEET_SCREEN.w, SHEET_SCREEN.h, 22);
-  ctx.strokeStyle = "rgba(120,210,240,0.4)";
-  ctx.lineWidth = 1.5;
+  roundRect(ctx, SHEET_SCREEN.x, SHEET_SCREEN.y, SHEET_SCREEN.w, SHEET_SCREEN.h, 14);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  roundRect(ctx, SHEET_SCREEN.x - 4, SHEET_SCREEN.y - 4, SHEET_SCREEN.w + 8, SHEET_SCREEN.h + 8, 16);
+  ctx.strokeStyle = TOKENS.accent;
+  ctx.lineWidth = 2.4;
   ctx.stroke();
 }
 
 // Direction chips when an end of the sheet is off-camera.
 function drawEdgeChips(ctx, state, view) {
   if (view.overview) return;
-  const houseY = 384 - (HOUSE.x - view.camX) * view.s;
-  const hackY = 384 - (HACK.x - view.camX) * view.s;
-  ctx.font = font(800, 12);
+  const houseY = SHEET_CY - (HOUSE.x - view.camX) * view.s;
+  const hackY = SHEET_CY - (HACK.x - view.camX) * view.s;
+  ctx.font = display(19);
   ctx.textAlign = "center";
   const chip = (label, y) => {
-    const w = ctx.measureText(label).width + 24;
-    roundRect(ctx, 640 - w / 2, y - 12, w, 24, 12);
-    ctx.fillStyle = "rgba(5,20,36,0.82)";
+    const w = ctx.measureText(label).width + 36;
+    skewRect(ctx, 640 - w / 2, y - 15, w, 30, 9);
+    ctx.fillStyle = TOKENS.accent;
     ctx.fill();
-    ctx.strokeStyle = "rgba(120,210,240,0.6)";
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.8;
     ctx.stroke();
-    ctx.fillStyle = "#e8f7ff";
-    ctx.fillText(label, 640, y + 4);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(label, 640, y + 7);
   };
-  if (houseY < SHEET_SCREEN.y + 20) chip("▲ HOUSE", SHEET_SCREEN.y + 22);
-  if (hackY > SHEET_SCREEN.y + SHEET_SCREEN.h - 20) chip("▼ HACK", SHEET_SCREEN.y + SHEET_SCREEN.h - 22);
+  if (houseY < SHEET_SCREEN.y + 20) chip("▲ HOUSE", SHEET_SCREEN.y + 26);
+  if (hackY > SHEET_SCREEN.y + SHEET_SCREEN.h - 20) chip("▼ HACK", SHEET_SCREEN.y + SHEET_SCREEN.h - 26);
   ctx.textAlign = "left";
 }
 
@@ -462,8 +594,8 @@ function drawStoneAt(ctx, sx, sy, r, teamIdx, angle, highlighted, now) {
   if (highlighted) {
     ctx.beginPath();
     ctx.arc(sx, sy, r + 6 + Math.sin(now / 180) * 2, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(255,209,102,0.95)";
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = TOKENS.gold;
+    ctx.lineWidth = 4;
     ctx.stroke();
   }
 }
@@ -487,8 +619,8 @@ function drawTrail(ctx, state, stone, alpha) {
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
     // Swept ice is polished brighter and wider than the plain track.
-    ctx.strokeStyle = stone.trail[i].swept ? "rgba(25,194,166,0.65)" : "rgba(90,140,175,0.30)";
-    ctx.lineWidth = (stone.trail[i].swept ? 15 : 6) * b.s;
+    ctx.strokeStyle = stone.trail[i].swept ? "rgba(251,191,36,0.60)" : "rgba(90,110,130,0.30)";
+    ctx.lineWidth = (stone.trail[i].swept ? 17 : 6) * b.s;
     ctx.stroke();
   }
   ctx.strokeStyle = "rgba(255,255,255,0.65)";
@@ -527,18 +659,18 @@ function drawParticles(ctx, state) {
   }
 }
 
-function drawCountingBadge(ctx, x, y, n, r = 9) {
+function drawCountingBadge(ctx, x, y, n, r = 11) {
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = "#ffd166";
+  ctx.fillStyle = TOKENS.gold;
   ctx.fill();
-  ctx.strokeStyle = "rgba(92,67,0,0.6)";
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = "#1a1200";
+  ctx.lineWidth = 1.8;
   ctx.stroke();
-  ctx.fillStyle = "#5c4300";
-  ctx.font = font(800, r + 2);
+  ctx.fillStyle = "#1a1200";
+  ctx.font = display(r + 6);
   ctx.textAlign = "center";
-  ctx.fillText(String(n), x, y + r * 0.42);
+  ctx.fillText(String(n), x, y + r * 0.45);
   ctx.textAlign = "left";
 }
 
@@ -582,21 +714,21 @@ function drawAimGuide(ctx, state) {
   const mid = shown[Math.floor(shown.length * 0.45)] || shown[shown.length - 1];
   if (mid) {
     const q = worldToScreen(state, mid.x, mid.y);
-    const label = aim.spin > 0 ? "curl path — bends right →" : "← bends left — curl path";
-    ctx.font = font(700, 12);
+    const label = aim.spin > 0 ? "CURL PATH — BENDS RIGHT →" : "← BENDS LEFT — CURL PATH";
+    ctx.font = display(17);
     const w = ctx.measureText(label).width + 20;
     const lx = Math.max(SHEET_SCREEN.x + 8, Math.min(q.x + (aim.spin > 0 ? -w - 18 : 18),
       SHEET_SCREEN.x + SHEET_SCREEN.w - w - 8));
-    const ly = Math.max(SHEET_SCREEN.y + 8, Math.min(q.y - 12, SHEET_SCREEN.y + SHEET_SCREEN.h - 32));
-    roundRect(ctx, lx, ly, w, 24, 12);
-    ctx.fillStyle = "rgba(5,20,36,0.82)";
+    const ly = Math.max(SHEET_SCREEN.y + 8, Math.min(q.y - 12, SHEET_SCREEN.y + SHEET_SCREEN.h - 36));
+    skewRect(ctx, lx, ly, w, 28, 8);
+    ctx.fillStyle = "rgba(8,8,10,0.92)";
     ctx.fill();
-    ctx.strokeStyle = TEAMS[state.turn].color;
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = TOKENS.gold;
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = "#e8f7ff";
     ctx.textAlign = "center";
-    ctx.fillText(label, lx + w / 2, ly + 16);
+    ctx.fillText(label, lx + w / 2, ly + 20);
     ctx.textAlign = "left";
   }
   ctx.restore();
@@ -607,97 +739,150 @@ function drawAimGuide(ctx, state) {
 // (upright, facing up-sheet toward the house). They stand beside the line of
 // play so the stone and house stay readable in stills.
 
+// Top-down curler (user feedback: no side-view stick figures). Read from
+// above: hat + head at the front (up-sheet), broad team-jacket shoulders,
+// arms reaching to their hands, hips and two slider boots trailing below.
+// Poses stay readable in a still: crouch = stretched toward the stone,
+// slide = one boot kicked back, sweep/jog = boots alternating, torso rock.
 function drawPerson(ctx, x, y, teamIdx, opts = {}) {
   const team = TEAMS[teamIdx] || TEAMS[0];
   const now = opts.now || 0;
   const pose = opts.pose || "stand";
   const alpha = opts.alpha ?? 1;
   if (alpha <= 0.02) return;
-  const bob = pose === "jog" || pose === "sweep" ? Math.abs(Math.sin(now / 130 + (opts.phase || 0))) * 2.4 : 0;
-  const crouch = pose === "crouch" ? 7 : pose === "slide" ? 5 : 0;
-  const hipY = y - 12 + crouch - bob;
-  const shoulderY = hipY - 9;
-  const headY = shoulderY - 7;
-  const step = pose === "jog" || pose === "sweep" ? Math.sin(now / 130 + (opts.phase || 0)) * 5 : 0;
+  const moving = pose === "jog" || pose === "sweep";
+  const step = moving ? Math.sin(now / 130 + (opts.phase || 0)) : 0;
+  const rock = pose === "sweep" ? Math.sin(now / 46 + (opts.phase || 0)) * 0.10 : step * 0.05;
+  const stretch = pose === "crouch" ? 7 : pose === "slide" ? 4 : 0;
 
   ctx.save();
   ctx.globalAlpha = alpha;
-  // Shadow.
+  ctx.translate(x, y);
+  ctx.rotate(rock);
+  // Soft contact shadow.
   ctx.fillStyle = "rgba(15,42,70,0.30)";
   ctx.beginPath();
-  ctx.ellipse(x + 2, y + 2, 11, 4, 0, 0, Math.PI * 2);
+  ctx.ellipse(2, 4, 15, 19, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Legs + boots.
-  ctx.strokeStyle = "#22364d";
-  ctx.lineWidth = 4.6;
-  ctx.lineCap = "round";
-  const feet = pose === "crouch"
-    ? [[x - 8, y], [x + 9, y - 2]]
-    : pose === "slide"
-      ? [[x - 4, y + 1], [x + 11, y - 4]]
-      : [[x - 5 + step, y], [x + 5 - step, y]];
-  for (const [fx, fy] of feet) {
+  // Boots (below the hips, trailing down-screen): slider + gripper.
+  const boots = pose === "slide"
+    ? [[-6, 12], [8, 20]]
+    : pose === "crouch"
+      ? [[-9, 13], [9, 10]]
+      : [[-6, 13 + step * 4], [6, 13 - step * 4]];
+  for (const [bx, by] of boots) {
+    ctx.strokeStyle = "#26262b"; // trouser leg, hip to boot
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(x + (fx - x) * 0.35, hipY);
-    ctx.lineTo(fx, fy - 2);
+    ctx.moveTo(bx * 0.55, 4);
+    ctx.lineTo(bx, by - 3);
     ctx.stroke();
-    ctx.fillStyle = "#16283c";
+    ctx.fillStyle = "#141416";
     ctx.beginPath();
-    ctx.ellipse(fx + 1, fy - 1, 4.4, 2.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(bx, by, 4.6, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.35)"; // slider plate glint
+    ctx.beginPath();
+    ctx.ellipse(bx - 1, by - 2, 1.8, 3.4, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Jacket body.
-  const lean = pose === "crouch" || pose === "slide" ? 3 : 0;
-  roundRect(ctx, x - 8 + lean * 0.4, shoulderY - 2, 16, hipY - shoulderY + 6, 6);
+  // Jacket torso: broad shoulders tapering to hips, team colour block with
+  // a darker side panel and a light chest stripe (block-layout kit design).
+  const torso = ctx.createLinearGradient(-13, 0, 13, 0);
+  torso.addColorStop(0, team.dark);
+  torso.addColorStop(0.35, team.color);
+  torso.addColorStop(0.65, team.color);
+  torso.addColorStop(1, team.dark);
+  ctx.beginPath();
+  ctx.ellipse(0, -2 - stretch * 0.3, 13.5, 15 + stretch, 0, 0, Math.PI * 2);
+  ctx.fillStyle = torso;
+  ctx.fill();
+  ctx.strokeStyle = team.dark;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(0, -2 - stretch * 0.3, 13.5, 15 + stretch, 0, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = team.light;
+  ctx.fillRect(-13.5, -9 - stretch * 0.3, 27, 4.5); // chest stripe
+  ctx.fillStyle = "rgba(255,255,255,0.20)";
+  ctx.fillRect(-13.5, 3, 27, 3);
+  ctx.restore();
+  // Shoulder pads.
+  for (const sx of [-11, 11]) {
+    ctx.beginPath();
+    ctx.arc(sx, -10 - stretch * 0.3, 6, 0, Math.PI * 2);
+    ctx.fillStyle = team.color;
+    ctx.fill();
+    ctx.strokeStyle = team.dark;
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Arms in screen space so hands land exactly on opts targets (stone,
+  // brush handle, pointing line). Sleeves are team-dark, gloves navy.
+  const hands = opts.hands || [[x - 16, y + 4], [x + 16, y + 4]];
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.lineCap = "round";
+  [[-11, -10], [11, -10]].forEach(([ox, oy], i) => {
+    const sx = x + ox;
+    const sy = y + oy - stretch * 0.3;
+    const [hx, hy] = hands[i];
+    ctx.strokeStyle = team.dark;
+    ctx.lineWidth = 6.4;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo((sx + hx) / 2 + (i === 0 ? -3 : 3), (sy + hy) / 2, hx, hy);
+    ctx.stroke();
+    ctx.strokeStyle = team.color;
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo((sx + hx) / 2 + (i === 0 ? -3 : 3), (sy + hy) / 2, hx, hy);
+    ctx.stroke();
+    ctx.fillStyle = "#1b1b1f";
+    ctx.beginPath();
+    ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.restore();
+
+  // Head from above: skin ring, team cap with forward brim and button.
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const headY = y - 15 - stretch;
+  ctx.beginPath();
+  ctx.arc(x, headY, 8.2, 0, Math.PI * 2);
+  ctx.fillStyle = "#ffd9b3";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(120,80,50,0.55)";
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, headY - 0.8, 7.4, 0, Math.PI * 2);
+  ctx.fillStyle = team.dark;
+  ctx.fill();
+  ctx.beginPath(); // cap brim pointing up-sheet
+  ctx.ellipse(x, headY - 8.6, 6.4, 3.6, 0, 0, Math.PI * 2);
   ctx.fillStyle = team.color;
   ctx.fill();
   ctx.strokeStyle = team.dark;
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 1.1;
   ctx.stroke();
-  // Scarf.
+  ctx.beginPath();
+  ctx.arc(x, headY - 0.8, 2, 0, Math.PI * 2);
   ctx.fillStyle = team.light;
-  roundRect(ctx, x - 6 + lean * 0.4, shoulderY - 3, 12, 4.4, 2.2);
   ctx.fill();
-  // Arms: opts.armTo is an absolute hand target for the near arm (pointing,
-  // holding the stone); the far arm swings or rests.
-  const shoulders = [[x - 7 + lean * 0.4, shoulderY + 2], [x + 7 + lean * 0.4, shoulderY + 2]];
-  const hands = opts.hands || [
-    [x - 12, hipY + 2 + (pose === "jog" ? -step * 0.7 : 0)],
-    opts.armTo || [x + 12, hipY + 2 + (pose === "jog" ? step * 0.7 : 0)],
-  ];
-  ctx.strokeStyle = team.dark;
-  ctx.lineWidth = 4.2;
-  shoulders.forEach(([sx, sy], i) => {
-    const [hx, hy] = hands[i];
-    ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.quadraticCurveTo((sx + hx) / 2, (sy + hy) / 2 + 3, hx, hy);
-    ctx.stroke();
-    ctx.fillStyle = "#22364d";
-    ctx.beginPath();
-    ctx.arc(hx, hy, 3.1, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  // Head + hat.
+  // Scarf ring between head and shoulders.
   ctx.beginPath();
-  ctx.arc(x + lean * 0.5, headY, 7, 0, Math.PI * 2);
-  ctx.fillStyle = "#ffd9b3";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(120,80,50,0.5)";
-  ctx.lineWidth = 1;
+  ctx.arc(x, headY + 6.5, 7.6, Math.PI * 0.15, Math.PI * 0.85);
+  ctx.strokeStyle = team.light;
+  ctx.lineWidth = 3.6;
   ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(x + lean * 0.5, headY - 1.6, 7, Math.PI * 1.02, Math.PI * 1.98);
-  ctx.fillStyle = team.dark;
-  ctx.fill();
-  roundRect(ctx, x - 8 + lean * 0.5, headY - 3.4, 16, 3.4, 1.7);
-  ctx.fill();
-  // Eyes (looking up-sheet, so just two dots high on the face).
-  ctx.fillStyle = "#22364d";
-  ctx.beginPath();
-  ctx.arc(x - 2.4 + lean * 0.5, headY + 0.6, 1.05, 0, Math.PI * 2);
-  ctx.arc(x + 2.4 + lean * 0.5, headY + 0.6, 1.05, 0, Math.PI * 2);
-  ctx.fill();
   ctx.restore();
 }
 
@@ -843,20 +1028,20 @@ function drawCharacters(ctx, state, now) {
         if (state.sweeping) {
           ctx.save();
           ctx.globalAlpha = alpha;
-          ctx.font = font(800, 13);
+          ctx.font = display(24);
           const label = side < 0 ? "SWEEPING LEFT!" : side > 0 ? "SWEEPING RIGHT!" : "SWEEPING!";
           const w = ctx.measureText(label).width + 22;
           const lx = Math.max(SHEET_SCREEN.x + 8, Math.min(stoneQ.x - w / 2, SHEET_SCREEN.x + SHEET_SCREEN.w - w - 8));
-          const ly = Math.max(SHEET_SCREEN.y + 8, stoneQ.y - 92);
-          roundRect(ctx, lx, ly, w, 24, 12);
-          ctx.fillStyle = "rgba(5,20,36,0.85)";
+          const ly = Math.max(SHEET_SCREEN.y + 8, stoneQ.y - 100);
+          skewRect(ctx, lx, ly, w, 34, 10);
+          ctx.fillStyle = TOKENS.accent;
           ctx.fill();
-          ctx.strokeStyle = TEAMS[stone.team].color;
-          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2.2;
           ctx.stroke();
           ctx.fillStyle = "#ffffff";
           ctx.textAlign = "center";
-          ctx.fillText(label, lx + w / 2, ly + 16);
+          ctx.fillText(label, lx + w / 2, ly + 25);
           ctx.restore();
           ctx.textAlign = "left";
         }
@@ -868,457 +1053,565 @@ function drawCharacters(ctx, state, now) {
 // --- Top bar ---------------------------------------------------------------
 
 function drawTopBar(ctx, state) {
-  panel(ctx, 16, 8, 1248, 48);
-  ctx.fillStyle = "#e8f7ff";
-  ctx.font = font(800, 23);
-  ctx.fillText("AURORA SHEET", 34, 40);
-  // End pill.
-  const endLabel = state.extraEnd ? "EXTRA END" : `END ${Math.min(state.end, ENDS_IN_MATCH)} / ${ENDS_IN_MATCH}`;
-  roundRect(ctx, 262, 18, 118, 28, 14);
-  ctx.fillStyle = "rgba(30,70,105,0.7)";
+  // Broadcast bar: near-black, red diagonal slash stripes, huge condensed
+  // title, centre scorebug (big team blocks + 62px scores), gold END block,
+  // hammer strip inside the hammer team's block.
+  const bar = ctx.createLinearGradient(0, 0, 0, 86);
+  bar.addColorStop(0, "#1a1a1e");
+  bar.addColorStop(1, "#070708");
+  ctx.fillStyle = bar;
+  ctx.fillRect(0, 0, VIEW.width, 86);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, VIEW.width, 86); ctx.clip();
+  for (const bx of [-30, 1210, 1246]) { // diagonal slash stripes
+    skewRect(ctx, bx, -6, 26, 98, 30);
+    ctx.fillStyle = TOKENS.accent;
+    ctx.fill();
+  }
+  skewRect(ctx, 356, -6, 14, 98, 30);
+  ctx.fillStyle = "rgba(220,38,38,0.85)";
   ctx.fill();
-  ctx.strokeStyle = "rgba(120,210,240,0.5)";
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  ctx.fillStyle = "#ffd166";
-  ctx.font = font(800, 15);
+  ctx.restore();
+  ctx.fillStyle = TOKENS.accent;
+  ctx.fillRect(0, 82, VIEW.width, 4);
+  ctx.fillStyle = TOKENS.gold;
+  ctx.fillRect(0, 86, VIEW.width, 2);
+
+  // Title block.
+  skewRect(ctx, 22, 12, 16, 56, 12);
+  ctx.fillStyle = TOKENS.accent;
+  ctx.fill();
+  fitDisplay(ctx, "AURORA SHEET", 318, 54);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText("AURORA", 48, 54);
+  const auroraW = ctx.measureText("AURORA").width;
+  ctx.fillStyle = TOKENS.accent2;
+  ctx.fillText("SHEET", 56 + auroraW, 54);
+  ctx.fillStyle = TOKENS.gold;
+  ctx.font = font(800, 12.5);
+  ctx.fillText("C U R L I N G   ·   4   E N D S", 50, 76);
+
+  // Scorebug: [team][score][score][team] + gold END block, centred ~640.
+  const bugY = 10, bugH = 64;
+  let x = 392;
+  const teamBlock = (i) => {
+    const team = TEAMS[i];
+    ctx.fillStyle = team.color;
+    ctx.fillRect(x, bugY, 128, bugH);
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.fillRect(x, bugY, 128, 8);
+    ctx.fillStyle = "#ffffff";
+    fitDisplay(ctx, team.name, 116, 33);
+    ctx.textAlign = "center";
+    ctx.fillText(team.name, x + 64, bugY + 36);
+    if (state.hammer === i) { // prominent gold hammer strip
+      ctx.fillStyle = TOKENS.gold;
+      ctx.fillRect(x, bugY + bugH - 20, 128, 20);
+      ctx.save();
+      ctx.translate(x + 26, bugY + bugH - 10);
+      ctx.rotate(-0.7);
+      ctx.fillStyle = "#1a1200";
+      ctx.fillRect(-1.6, -1, 3.2, 10);
+      ctx.fillRect(-5.5, -6.5, 11, 5.5);
+      ctx.restore();
+      ctx.fillStyle = "#1a1200";
+      ctx.font = display(17);
+      ctx.fillText("HAMMER", x + 72, bugY + bugH - 5);
+    } else {
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.fillRect(x, bugY + bugH - 20, 128, 20);
+    }
+    ctx.textAlign = "left";
+    x += 128;
+  };
+  const scoreBlock = (i) => {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x, bugY, 62, bugH);
+    ctx.fillStyle = "#0a0a0c";
+    ctx.font = display(62);
+    ctx.textAlign = "center";
+    ctx.fillText(String(state.score[i]), x + 31, bugY + 54);
+    ctx.textAlign = "left";
+    x += 62;
+  };
+  teamBlock(0); scoreBlock(0);
+  ctx.fillStyle = TOKENS.accent;
+  ctx.fillRect(x, bugY, 5, bugH);
+  x += 5;
+  scoreBlock(1); teamBlock(1);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2.4;
+  ctx.strokeRect(392, bugY, x - 392, bugH);
+
+  // END as a big gold block.
+  x += 10;
+  ctx.fillStyle = TOKENS.gold;
+  ctx.fillRect(x, bugY, 96, bugH);
+  ctx.strokeStyle = "#ffffff";
+  ctx.strokeRect(x, bugY, 96, bugH);
+  ctx.fillStyle = "#1a1200";
   ctx.textAlign = "center";
-  ctx.fillText(endLabel, 321, 38);
+  if (state.extraEnd) {
+    ctx.font = display(24);
+    ctx.fillText("EXTRA", x + 48, bugY + 30);
+    ctx.font = display(34);
+    ctx.fillText("END", x + 48, bugY + 60);
+  } else {
+    ctx.font = display(19);
+    ctx.fillText("END", x + 48, bugY + 24);
+    ctx.font = display(42);
+    ctx.fillText(`${Math.min(state.end, ENDS_IN_MATCH)} / ${ENDS_IN_MATCH}`, x + 48, bugY + 60);
+  }
   ctx.textAlign = "left";
 
-  // Score group, centred on 640, hammer badge on the hammer team's side.
-  const nameW = (i) => { ctx.font = font(700, 18); return ctx.measureText(TEAMS[i].name).width; };
-  const scoreW = (i) => { ctx.font = font(800, 28); return ctx.measureText(String(state.score[i])).width; };
-  const badgeW = 96;
-  const total = (state.hammer === 0 ? badgeW : 0) + 18 + nameW(0) + 12 + scoreW(0)
-    + 26 + scoreW(1) + 12 + nameW(1) + 18 + (state.hammer === 1 ? badgeW : 0);
-  let x = 640 - total / 2;
-  const midY = 32;
-  if (state.hammer === 0) { drawHammerBadge(ctx, x, midY); x += badgeW; }
-  ctx.fillStyle = TEAMS[0].color;
-  ctx.beginPath(); ctx.arc(x + 7, midY, 8, 0, Math.PI * 2); ctx.fill();
-  x += 18;
-  ctx.fillStyle = "#e8f7ff";
-  ctx.font = font(700, 18);
-  ctx.fillText(TEAMS[0].name, x, midY + 6);
-  x += nameW(0) + 12;
-  ctx.font = font(800, 28);
-  ctx.fillText(String(state.score[0]), x, midY + 9);
-  x += scoreW(0);
-  ctx.fillStyle = "#9fd8ef";
-  ctx.font = font(800, 22);
-  ctx.textAlign = "center";
-  ctx.fillText(":", x + 13, midY + 7);
-  ctx.textAlign = "left";
-  x += 26;
-  ctx.fillStyle = "#e8f7ff";
-  ctx.font = font(800, 28);
-  ctx.fillText(String(state.score[1]), x, midY + 9);
-  x += scoreW(1) + 12;
-  ctx.font = font(700, 18);
-  ctx.fillText(TEAMS[1].name, x, midY + 6);
-  x += nameW(1) + 4;
-  ctx.fillStyle = TEAMS[1].color;
-  ctx.beginPath(); ctx.arc(x + 7, midY, 8, 0, Math.PI * 2); ctx.fill();
-  x += 18;
-  if (state.hammer === 1) drawHammerBadge(ctx, x, midY);
-
-  // Mode / difficulty, right-aligned.
+  // Mode + pause button, right side.
   const mode = state.mode ?? "ai";
-  const modeText = mode === "2p"
-    ? "2P hotseat"
-    : `vs AI · ${["Rookie", "Club", "Pro"][state.difficulty ?? 1]}`;
-  ctx.fillStyle = "#bfe9ff";
-  ctx.font = font(700, 15);
   ctx.textAlign = "right";
-  ctx.fillText(modeText, 1246, 38);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = display(27);
+  ctx.fillText(mode === "2p" ? "2P HOTSEAT" : "VS AI", 1162, 40);
+  ctx.fillStyle = TOKENS.gold;
+  ctx.font = font(800, 13);
+  ctx.fillText(mode === "2p" ? "PASS THE MOUSE" : `${["ROOKIE", "CLUB", "PRO"][state.difficulty ?? 1]} LEVEL`, 1162, 62);
   ctx.textAlign = "left";
+  const pauseBox = BUTTONS.find((b) => b.id === "pause");
+  drawButton(ctx, pauseBox, "❚❚ PAUSE", !!state.paused);
 }
 
 // --- Left panel --------------------------------------------------------------
 
 function drawLeftPanel(ctx, state, now) {
-  panel(ctx, 16, 64, 284, 640);
-  const x = 32;
-  const innerW = 252;
-  // Call / message.
-  ctx.fillStyle = "#e8f7ff";
-  ctx.font = font(800, 16);
-  ctx.fillText("CALL", x, 92);
-  ctx.fillStyle = "#9fd8ef";
-  ctx.font = font(700, 12);
+  panel(ctx, 10, 94, 338, 620);
+  const x = 26;
+  const innerW = 306;
+  // Call: 16px+ type (the same message also runs as the sheet lower-third).
+  sectionLabel(ctx, "THE CALL", x, 108);
+  ctx.fillStyle = TOKENS.gold;
+  ctx.font = display(18);
   ctx.textAlign = "right";
-  ctx.fillText(modeLabel(state.mode ?? "ai"), x + innerW, 92);
+  ctx.fillText(modeLabel(state.mode ?? "ai").toUpperCase(), x + innerW, 130);
   ctx.textAlign = "left";
-  ctx.fillStyle = "#e8f7ff";
-  ctx.font = font(600, 13.5);
-  wrapPx(ctx, state.message, innerW).slice(0, 4).forEach((line, i) => {
-    ctx.fillText(line, x, 114 + i * 18);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = font(600, 16.5);
+  wrapPx(ctx, state.message, innerW).slice(0, 3).forEach((line, i) => {
+    ctx.fillText(line, x, 158 + i * 21);
   });
 
-  // Club scoreboard: 1 | 2 | 3 | 4 | T.
-  ctx.fillStyle = "#9fd8ef";
-  ctx.font = font(700, 12);
-  ctx.fillText("SCORECARD", x, 196);
-  const colX = [104, 140, 176, 212, 248];
+  // Scorecard: big condensed numbers, current end picked out in gold.
+  sectionLabel(ctx, "SCORECARD", x, 218);
+  const colC = [138, 178, 218, 258];
+  const totalC = 304;
   ctx.textAlign = "center";
   for (let e = 0; e < ENDS_IN_MATCH; e++) {
-    ctx.fillStyle = e + 1 === Math.min(state.end, ENDS_IN_MATCH) && state.phase !== "matchOver" ? "#ffd166" : "#7fb6cf";
-    ctx.font = font(700, 12);
-    ctx.fillText(String(e + 1), colX[e] + 18, 216);
+    const current = e + 1 === Math.min(state.end, ENDS_IN_MATCH) && state.phase !== "matchOver";
+    if (current) {
+      ctx.fillStyle = TOKENS.gold;
+      ctx.fillRect(colC[e] - 17, 252, 34, 26);
+    }
+    ctx.fillStyle = current ? "#1a1200" : TOKENS.faint;
+    ctx.font = display(20);
+    ctx.fillText(String(e + 1), colC[e], 272);
   }
-  ctx.fillStyle = "#7fb6cf";
-  ctx.fillText("T", colX[4] + 18, 216);
+  ctx.fillStyle = TOKENS.gold;
+  fitDisplay(ctx, "TOTAL", 52, 20);
+  ctx.fillText("TOTAL", totalC, 272);
   TEAMS.forEach((team, i) => {
-    const ry = 240 + i * 24;
+    const ry = 284 + i * 38;
     ctx.fillStyle = team.color;
-    ctx.beginPath(); ctx.arc(x + 6, ry - 4, 6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#cfeeff";
-    ctx.font = font(700, 11);
-    ctx.textAlign = "left";
-    ctx.fillText(team.name, x + 16, ry);
+    ctx.fillRect(x, ry, 92, 32);
+    ctx.fillStyle = "#ffffff";
+    fitDisplay(ctx, team.name, 84, 22);
     ctx.textAlign = "center";
+    ctx.fillText(team.name, x + 46, ry + 24);
     for (let e = 0; e < ENDS_IN_MATCH; e++) {
       const r = state.endScores[e];
       const cell = r ? (r.team === i ? String(r.points) : r.team === -1 ? "0" : "·") : "—";
-      ctx.fillStyle = "#cfeeff";
-      ctx.font = font(600, 13);
-      ctx.fillText(cell, colX[e] + 18, ry);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = display(26);
+      ctx.fillText(cell, colC[e], ry + 25);
     }
-    ctx.fillStyle = "#e8f7ff";
-    ctx.font = font(800, 15);
-    ctx.fillText(String(state.score[i]), colX[4] + 18, ry);
+    ctx.fillStyle = "#26262b";
+    ctx.fillRect(totalC - 20, ry, 40, 32);
+    ctx.fillStyle = TOKENS.gold;
+    ctx.font = display(28);
+    ctx.fillText(String(state.score[i]), totalC, ry + 25);
   });
   ctx.textAlign = "left";
-  ctx.strokeStyle = "rgba(120,210,240,0.22)";
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(x, 276); ctx.lineTo(x + innerW, 276); ctx.stroke();
 
-  // Who is playing + weight meter.
+  // Who is playing: full-width team-colour turn banner.
   const human = isHumanControlled(state.mode ?? "ai", state.turn);
+  const turnTeam = state.phase === "sliding" && state.running ? state.running.team : state.turn;
   const turnText = state.phase === "sliding" && state.running
-    ? `${TEAMS[state.running.team].name} stone running…`
+    ? `${TEAMS[state.running.team].name} STONE RUNNING…`
     : state.phase === "aim"
       ? (state.mode ?? "ai") === "2p"
-        ? `${TEAMS[state.turn].name} · Player ${state.turn + 1} to play`
-        : human ? "You to play" : "EMBER skip is reading…"
-      : state.phase === "matchOver" ? "Match complete" : "End settled";
-  ctx.fillStyle = TEAMS[state.phase === "sliding" && state.running ? state.running.team : state.turn].color;
-  ctx.beginPath(); ctx.arc(x + 7, 298, 7, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#e8f7ff";
-  ctx.font = font(800, 14);
-  ctx.fillText(turnText, x + 20, 303);
-
-  const weight = Math.round((state.aim.power - POWER_MIN) / (POWER_MAX - POWER_MIN) * 100);
-  ctx.fillStyle = "#9fd8ef";
-  ctx.font = font(700, 11);
-  ctx.fillText("WEIGHT", x, 328);
-  roundRect(ctx, x, 336, innerW, 14, 7);
-  ctx.fillStyle = "rgba(120,170,200,0.3)";
+        ? `${TEAMS[state.turn].name} · PLAYER ${state.turn + 1} TO PLAY`
+        : human ? "YOU TO PLAY" : "EMBER SKIP IS READING…"
+      : state.phase === "matchOver" ? "MATCH COMPLETE" : "END SETTLED";
+  skewRect(ctx, x, 360, innerW, 34, 12);
+  ctx.fillStyle = TEAMS[turnTeam].color;
   ctx.fill();
-  roundRect(ctx, x, 336, Math.max(10, innerW * weight / 100), 14, 7);
-  ctx.fillStyle = weight > 78 ? "#f2604c" : weight > 48 ? "#ffd166" : "#19c2a6";
-  ctx.fill();
-  ctx.fillStyle = "#e8f7ff";
-  ctx.font = font(700, 15);
-  ctx.fillText(`${weightLabel(state.aim.power)} · ${weight}%`, x, 372);
-  ctx.fillStyle = "#7fb6cf";
-  ctx.font = font(600, 11);
-  ctx.textAlign = "right";
-  ctx.fillText("wheel / ↑↓", x + innerW, 372);
-  ctx.textAlign = "left";
-
-  // Curl-path label (spin > 0 bends screen-right).
-  const spin = state.aim.spin;
-  roundRect(ctx, x, 384, innerW, 28, 14);
-  ctx.fillStyle = "rgba(5,20,36,0.7)";
-  ctx.fill();
-  ctx.strokeStyle = TEAMS[state.turn].color;
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-  ctx.fillStyle = "#e8f7ff";
-  ctx.font = font(700, 13);
+  ctx.fillStyle = "#ffffff";
+  fitDisplay(ctx, turnText, innerW - 24, 25);
   ctx.textAlign = "center";
-  ctx.fillText(spin > 0 ? "curl path — stone bends right →" : "← stone bends left — curl path",
-    x + innerW / 2, 402);
+  ctx.fillText(turnText, x + innerW / 2, 385);
   ctx.textAlign = "left";
 
-  // How-to, short lines.
-  ctx.fillStyle = "#9fd8ef";
-  ctx.font = font(700, 11);
-  ctx.fillText("HOW TO PLAY", x, 434);
-  ctx.fillStyle = "#cfeeff";
-  ctx.font = font(600, 12.5);
-  [
-    "House at the top, hack below.",
-    "Mouse aim · wheel weight · A/D spin",
-    "Click / Space delivers the stone.",
-    "Hold SPACE to sweep · Q/E sweep side",
-    "V: camera follow / overview",
-  ].forEach((line, i) => ctx.fillText(line, x, 452 + i * 15));
+  // Weight: chunky segmented broadcast meter + big percentage.
+  const weight = Math.round((state.aim.power - POWER_MIN) / (POWER_MAX - POWER_MIN) * 100);
+  sectionLabel(ctx, "WEIGHT", x, 404);
+  ctx.fillStyle = TOKENS.gold;
+  ctx.font = display(44);
+  ctx.textAlign = "right";
+  ctx.fillText(`${weight}%`, x + innerW, 436);
+  ctx.textAlign = "left";
+  const segs = 20, segGap = 3, segW = (innerW - segGap * (segs - 1)) / segs;
+  const lit = Math.round(weight / 100 * segs);
+  for (let i = 0; i < segs; i++) {
+    const sx = x + i * (segW + segGap);
+    ctx.fillStyle = i < lit
+      ? (i > 15 ? TOKENS.accent : i > 9 ? TOKENS.gold : "#19c2a6")
+      : "#2c2c31";
+    ctx.fillRect(sx, 444, segW, 24);
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.font = display(26);
+  ctx.fillText(weightLabel(state.aim.power).toUpperCase(), x, 488);
+  ctx.fillStyle = TOKENS.faint;
+  ctx.font = font(700, 12.5);
+  ctx.textAlign = "right";
+  ctx.fillText("wheel", x + innerW - 2, 488);
+  ctx.textAlign = "left";
+  // (buttons start at y=496; how-to lives in the menu + help overlay)
 
-  // Buttons (left column).
   const labels = {
-    turn: state.aim.spin > 0 ? "Turn: in-turn ↻ (bends →)" : "Turn: out-turn ↺ (bends ←)",
-    mode: `Mode: ${modeLabel(state.mode ?? "ai")}`,
-    difficulty: (state.mode ?? "ai") === "2p" ? "Level: — (2P)" : `Level: ${["Rookie", "Club", "Pro"][state.difficulty ?? 1]}`,
-    view: state.camera && state.camera.overview ? "View: Overview" : "View: Camera",
-    help: "? Help",
-    mute: state.muted ? "Unmute" : "Mute",
-    restart: state.confirmRestartUntil > now ? "Sure?" : "Restart",
+    turn: state.aim.spin > 0 ? "TURN: IN ↻ BENDS →" : "TURN: OUT ↺ BENDS ←",
+    mode: `MODE: ${modeLabel(state.mode ?? "ai").toUpperCase()}`,
+    difficulty: (state.mode ?? "ai") === "2p" ? "LEVEL: — (2P)" : `LEVEL: ${["ROOKIE", "CLUB", "PRO"][state.difficulty ?? 1]}`,
+    view: state.camera && state.camera.overview ? "VIEW: OVERVIEW" : "VIEW: CAMERA",
+    help: "? HELP",
+    mute: state.muted ? "UNMUTE" : "MUTE",
+    restart: state.confirmRestartUntil > now ? "SURE?" : "RESTART",
   };
   for (const box of BUTTONS) {
     if (!(box.id in labels)) continue;
     const active = (box.id === "help" && state.showHelp)
-      || (box.id === "view" && state.camera && state.camera.overview);
+      || (box.id === "view" && state.camera && state.camera.overview)
+      || (box.id === "restart" && state.confirmRestartUntil > now)
+      || (box.id === "mute" && state.muted);
     drawButton(ctx, box, labels[box.id], active);
   }
+  ctx.fillStyle = TOKENS.faint;
+  ctx.font = font(700, 12.5);
+  ctx.textAlign = "center";
+  ctx.fillText("Mouse aim · wheel weight · click delivers", x + innerW / 2, 708);
+  ctx.textAlign = "left";
 }
 
 // --- Right panel: house inset, stones left, sweeping -----------------------
 
 // Inset mapping: mini vertical sheet, hog line to back line. Scale 0.55
 // shows the full sheet width and every stone from the hog line up.
-const INSET = { x: 956, y: 96, w: 292, h: 324, cx: 1102, houseY: 198, k: 0.55 };
+const INSET = { x: 948, y: 126, w: 306, h: 272, cx: 1101, houseY: 210, k: 0.55 };
 function insetPoint(wx, wy) {
   return { x: INSET.cx + (wy - HOUSE.y) * INSET.k, y: INSET.houseY - (wx - HOUSE.x) * INSET.k };
 }
 
 function drawHouseInset(ctx, state, result) {
-  ctx.fillStyle = "#e8f7ff";
-  ctx.font = font(800, 16);
-  ctx.fillText("HOUSE", INSET.x, 88);
-  ctx.fillStyle = "#9fd8ef";
-  ctx.font = font(700, 11);
-  ctx.textAlign = "right";
-  ctx.fillText("hog ↓ · back ↑", INSET.x + INSET.w, 88);
-  ctx.textAlign = "left";
-
+  // Broadcast replay frame: thick white/red border, HOUSE CAM tag with a
+  // red recording dot overlapping the top edge.
   ctx.save();
-  roundRect(ctx, INSET.x, INSET.y, INSET.w, INSET.h, 14);
+  roundRect(ctx, INSET.x, INSET.y, INSET.w, INSET.h, 8);
   ctx.clip();
   const ice = ctx.createLinearGradient(0, INSET.y, 0, INSET.y + INSET.h);
-  ice.addColorStop(0, "#eef8fc");
-  ice.addColorStop(1, "#cfe6f2");
+  ice.addColorStop(0, "#f4f7f9");
+  ice.addColorStop(1, "#cfdde6");
   ctx.fillStyle = ice;
   ctx.fillRect(INSET.x, INSET.y, INSET.w, INSET.h);
-  // Sheet strip edges + centre line.
   const sheetHalf = (SHEET.height / 2) * INSET.k;
-  ctx.strokeStyle = "rgba(70,130,175,0.5)";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(40,60,80,0.55)";
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
   ctx.moveTo(INSET.cx - sheetHalf, INSET.y);
   ctx.lineTo(INSET.cx - sheetHalf, INSET.y + INSET.h);
   ctx.moveTo(INSET.cx + sheetHalf, INSET.y);
   ctx.lineTo(INSET.cx + sheetHalf, INSET.y + INSET.h);
   ctx.stroke();
-  ctx.strokeStyle = "rgba(70,130,175,0.3)";
+  ctx.strokeStyle = "rgba(40,60,80,0.3)";
   ctx.beginPath();
   ctx.moveTo(INSET.cx, INSET.y);
   ctx.lineTo(INSET.cx, INSET.y + INSET.h);
   ctx.stroke();
-  // FGZ shading + hog/back lines.
   const fgzTop = insetPoint(HOUSE.x - HOUSE.radii[0], HOUSE.y).y;
   const hogY = insetPoint(HOG_LINE_X, HOUSE.y).y;
-  ctx.fillStyle = "rgba(255,209,102,0.16)";
+  ctx.fillStyle = "rgba(251,191,36,0.22)";
   ctx.fillRect(INSET.cx - sheetHalf, fgzTop, sheetHalf * 2, hogY - fgzTop);
-  ctx.fillStyle = "rgba(214,69,65,0.85)";
-  ctx.fillRect(INSET.cx - sheetHalf, hogY - 2, sheetHalf * 2, 4);
-  ctx.fillRect(INSET.cx - sheetHalf, insetPoint(BACK_LINE_X, HOUSE.y).y - 1.5, sheetHalf * 2, 3);
-  ctx.fillStyle = "rgba(51,65,85,0.7)";
-  ctx.font = font(700, 10);
-  ctx.fillText("HOG", INSET.cx - sheetHalf + 6, hogY - 6);
-  ctx.fillText("FGZ", INSET.cx - sheetHalf + 6, (fgzTop + hogY) / 2 + 3);
-  // Rings.
-  const ringColors = ["#2b6cb0", "#f7fafc", "#d64541", "#f7fafc"];
+  ctx.fillStyle = TOKENS.accent;
+  ctx.fillRect(INSET.cx - sheetHalf, hogY - 2.5, sheetHalf * 2, 5);
+  ctx.fillRect(INSET.cx - sheetHalf, insetPoint(BACK_LINE_X, HOUSE.y).y - 2, sheetHalf * 2, 4);
+  ctx.fillStyle = "rgba(30,30,34,0.8)";
+  ctx.font = display(15);
+  ctx.fillText("HOG", INSET.cx - sheetHalf + 7, hogY - 8);
+  ctx.fillText("FGZ", INSET.cx - sheetHalf + 7, (fgzTop + hogY) / 2 + 5);
+  const ringColors = ["#1e40af", "#ffffff", "#DC2626", "#ffffff"];
   HOUSE.radii.forEach((radius, i) => {
     ctx.beginPath();
     ctx.arc(INSET.cx, INSET.houseY, radius * INSET.k, 0, Math.PI * 2);
     ctx.fillStyle = ringColors[i];
     ctx.fill();
-    ctx.strokeStyle = "rgba(30,70,110,0.35)";
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "rgba(20,30,50,0.4)";
+    ctx.lineWidth = 1.4;
     ctx.stroke();
   });
   ctx.beginPath();
-  ctx.arc(INSET.cx, INSET.houseY, 3, 0, Math.PI * 2);
-  ctx.fillStyle = "#2b6cb0";
+  ctx.arc(INSET.cx, INSET.houseY, 3.4, 0, Math.PI * 2);
+  ctx.fillStyle = TOKENS.gold;
   ctx.fill();
-  // Tee line.
-  ctx.strokeStyle = "rgba(43,108,176,0.45)";
+  ctx.strokeStyle = "rgba(30,64,175,0.5)";
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(INSET.cx - sheetHalf, INSET.houseY);
   ctx.lineTo(INSET.cx + sheetHalf, INSET.houseY);
   ctx.stroke();
 
-  // All live stones as scaled dots; stones still below the inset (short of
-  // the hog line, e.g. the runner early on) get an edge marker at the
-  // bottom so every live stone is accounted for.
+  // All live stones; stones below the inset get an edge marker so every
+  // live stone is accounted for.
   const countingIndex = new Map(result.counting.map((entry, i) => [entry.stone, i]));
   for (const stone of state.stones) {
     if (!stone.live) continue;
     const q = insetPoint(stone.x, stone.y);
-    const r = Math.max(5, STONE_RADIUS * INSET.k);
+    const r = Math.max(5.5, STONE_RADIUS * INSET.k);
     if (q.y > INSET.y + INSET.h - 6) {
       const ex = Math.max(INSET.x + 12, Math.min(q.x, INSET.x + INSET.w - 12));
       ctx.beginPath();
       ctx.moveTo(ex, INSET.y + INSET.h - 4);
-      ctx.lineTo(ex - 7, INSET.y + INSET.h - 16);
-      ctx.lineTo(ex + 7, INSET.y + INSET.h - 16);
+      ctx.lineTo(ex - 8, INSET.y + INSET.h - 18);
+      ctx.lineTo(ex + 8, INSET.y + INSET.h - 18);
       ctx.closePath();
       ctx.fillStyle = TEAMS[stone.team].color;
       ctx.fill();
-      ctx.strokeStyle = "rgba(20,40,60,0.6)";
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = "rgba(20,20,24,0.7)";
+      ctx.lineWidth = 1.4;
       ctx.stroke();
       continue;
     }
     ctx.beginPath();
     ctx.arc(q.x, q.y + 2, r, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(15,42,70,0.25)";
+    ctx.fillStyle = "rgba(15,25,40,0.28)";
     ctx.fill();
     ctx.beginPath();
     ctx.arc(q.x, q.y, r, 0, Math.PI * 2);
     ctx.fillStyle = TEAMS[stone.team].color;
     ctx.fill();
-    ctx.strokeStyle = "rgba(20,40,60,0.65)";
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = "rgba(20,20,24,0.75)";
+    ctx.lineWidth = 1.6;
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(q.x, q.y, r * 0.45, 0, Math.PI * 2);
     ctx.fillStyle = TEAMS[stone.team].light;
     ctx.fill();
     if (countingIndex.has(stone)) {
-      drawCountingBadge(ctx, q.x + r * 0.85, q.y - r * 0.85, countingIndex.get(stone) + 1, 8);
+      drawCountingBadge(ctx, q.x + r * 0.85, q.y - r * 0.85, countingIndex.get(stone) + 1, 9);
     }
   }
   ctx.restore();
-  roundRect(ctx, INSET.x, INSET.y, INSET.w, INSET.h, 14);
-  ctx.strokeStyle = "rgba(120,210,240,0.55)";
-  ctx.lineWidth = 1.6;
+  // Thick broadcast frame + tag.
+  roundRect(ctx, INSET.x - 3, INSET.y - 3, INSET.w + 6, INSET.h + 6, 10);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 5;
   ctx.stroke();
-
-  // Lying line under the inset.
-  const pillY = INSET.y + INSET.h + 8;
-  roundRect(ctx, INSET.x, pillY, INSET.w, 28, 14);
-  ctx.fillStyle = "rgba(5,20,36,0.78)";
+  roundRect(ctx, INSET.x + 2, INSET.y + 2, INSET.w - 4, INSET.h - 4, 7);
+  ctx.strokeStyle = TOKENS.accent;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  skewRect(ctx, INSET.x - 2, INSET.y - 17, 188, 34, 10);
+  ctx.fillStyle = "#0a0a0c";
   ctx.fill();
-  ctx.strokeStyle = result.team >= 0 ? TEAMS[result.team].color : "rgba(120,210,240,0.35)";
-  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.fillStyle = result.team >= 0 ? "#ffd166" : "#9fd8ef";
-  ctx.font = font(700, 14);
+  ctx.beginPath();
+  ctx.arc(INSET.x + 22, INSET.y, 7, 0, Math.PI * 2);
+  ctx.fillStyle = TOKENS.accent2;
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  fitDisplay(ctx, "HOUSE CAM", 138, 23);
+  ctx.fillText("HOUSE CAM", INSET.x + 38, INSET.y + 8);
+  ctx.fillStyle = TOKENS.faint;
+  ctx.font = font(800, 12);
+  ctx.textAlign = "right";
+  ctx.fillText("hog ↓ · back ↑", INSET.x + INSET.w, INSET.y - 24);
+  ctx.textAlign = "left";
+
+  // Lying pill: big gold block when a side is counting.
+  const pillY = INSET.y + INSET.h + 12;
+  skewRect(ctx, INSET.x, pillY, INSET.w, 42, 12);
+  ctx.fillStyle = result.team >= 0 ? TOKENS.gold : "#26262b";
+  ctx.fill();
+  ctx.strokeStyle = result.team >= 0 ? "#ffffff" : "rgba(255,255,255,0.35)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
   ctx.textAlign = "center";
   if (result.team >= 0) {
     const metres = (result.counting[0].dist / 95).toFixed(2);
-    ctx.fillText(`${TEAMS[result.team].name} lying ${result.points} · ${metres} m`, INSET.cx, pillY + 19);
+    ctx.fillStyle = "#1a1200";
+    const lyingText = `${TEAMS[result.team].name} LYING ${result.points} · ${metres} M`;
+    fitDisplay(ctx, lyingText, INSET.w - 28, 27);
+    ctx.fillText(lyingText, INSET.cx, pillY + 30);
   } else {
-    ctx.fillText("No stone in the house yet", INSET.cx, pillY + 19);
+    ctx.fillStyle = TOKENS.muted;
+    fitDisplay(ctx, "NO STONE IN THE HOUSE YET", INSET.w - 28, 23);
+    ctx.fillText("NO STONE IN THE HOUSE YET", INSET.cx, pillY + 29);
   }
   ctx.textAlign = "left";
 }
 
 function drawRightPanel(ctx, state, result) {
-  panel(ctx, 940, 64, 324, 640);
+  panel(ctx, 932, 94, 338, 620, TOKENS.gold);
   drawHouseInset(ctx, state, result);
 
-  // Remaining stones, as pips.
-  ctx.fillStyle = "#9fd8ef";
-  ctx.font = font(700, 11);
-  ctx.fillText("STONES LEFT", INSET.x, 474);
+  // Remaining stones, as chunky pips.
+  sectionLabel(ctx, "STONES LEFT", INSET.x, 464);
   TEAMS.forEach((team, i) => {
     const thrownByTeam = state.stones.filter((s) => s.team === i).length;
     const remaining = 8 - Math.min(8, thrownByTeam);
-    const ry = 492 + i * 22;
+    const ry = 516 + i * 30;
     ctx.fillStyle = team.color;
-    ctx.font = font(700, 11);
-    ctx.fillText(team.name, INSET.x, ry + 4);
+    ctx.fillRect(INSET.x, ry - 13, 74, 26);
+    ctx.fillStyle = "#ffffff";
+    fitDisplay(ctx, team.name, 66, 19);
+    ctx.textAlign = "center";
+    ctx.fillText(team.name, INSET.x + 37, ry + 7);
+    ctx.textAlign = "left";
     for (let sIdx = 0; sIdx < 8; sIdx++) {
       ctx.beginPath();
-      ctx.arc(1032 + sIdx * 22, ry, 8, 0, Math.PI * 2);
-      ctx.fillStyle = sIdx < remaining ? team.color : "rgba(120,150,175,0.28)";
+      ctx.arc(1046 + sIdx * 25, ry, 10, 0, Math.PI * 2);
+      ctx.fillStyle = sIdx < remaining ? team.color : "#2c2c31";
       ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.4)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
       if (sIdx < remaining) {
         ctx.beginPath();
-        ctx.arc(1032 + sIdx * 22, ry, 3.2, 0, Math.PI * 2);
+        ctx.arc(1046 + sIdx * 25, ry, 4, 0, Math.PI * 2);
         ctx.fillStyle = team.light;
         ctx.fill();
       }
     }
-    ctx.fillStyle = "#cfeeff";
-    ctx.font = font(700, 12);
-    ctx.fillText(`×${remaining}`, 1216, ry + 4);
   });
 
-  // Sweep indicator: which side the brushes are working.
+  // Sweep side indicator above the extra-large red sweep buttons.
   const side = state.sweepSide || 0;
   const sweeping = !!state.sweeping && state.phase === "sliding";
-  ctx.fillStyle = sweeping ? "#19c2a6" : "#9fd8ef";
-  ctx.font = font(800, 12);
-  const sideText = !sweeping ? "SWEEP SIDE —" : side < 0 ? "SWEEPING ◀ LEFT" : side > 0 ? "SWEEPING RIGHT ▶" : "SWEEPING · CENTRE";
-  ctx.fillText(sideText, INSET.x, 540);
-  // Segmented L/C/R indicator on the same row, above the big buttons.
-  const segY = 536;
+  const sideText = !sweeping ? "SWEEP SIDE" : side < 0 ? "SWEEPING ◀ LEFT" : side > 0 ? "SWEEPING RIGHT ▶" : "SWEEPING · CENTRE";
+  ctx.fillStyle = sweeping ? TOKENS.gold : "#ffffff";
+  ctx.font = display(22);
+  ctx.fillText(sideText, INSET.x, 616 - 34);
   [["L", -1], ["C", 0], ["R", 1]].forEach(([label, value], i) => {
-    const sx = 1112 + i * 34;
-    roundRect(ctx, sx, segY - 14, 30, 20, 6);
+    const sx = 1136 + i * 40;
     const on = sweeping && side === value;
-    ctx.fillStyle = on ? "rgba(25,194,166,0.45)" : "rgba(30,70,105,0.5)";
+    skewRect(ctx, sx, 556, 36, 26, 6);
+    ctx.fillStyle = on ? TOKENS.gold : "#26262b";
     ctx.fill();
-    ctx.strokeStyle = on ? "#19c2a6" : "rgba(120,210,240,0.35)";
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = on ? "#ffffff" : "rgba(255,255,255,0.35)";
+    ctx.lineWidth = 1.6;
     ctx.stroke();
-    ctx.fillStyle = on ? "#ffffff" : "#7fb6cf";
-    ctx.font = font(800, 12);
+    ctx.fillStyle = on ? "#1a1200" : TOKENS.faint;
+    ctx.font = display(19);
     ctx.textAlign = "center";
-    ctx.fillText(label, sx + 15, segY);
+    ctx.fillText(label, sx + 18, 578);
     ctx.textAlign = "left";
   });
 
-  // Big sweep buttons.
+  const sweepLabels = {
+    sweepL: "◀ SWEEP\nLEFT · Q",
+    sweep: "SWEEP\nHOLD SPACE",
+    sweepR: "SWEEP ▶\nRIGHT · E",
+  };
   for (const box of BUTTONS) {
-    if (box.id !== "sweep" && box.id !== "sweepL" && box.id !== "sweepR") continue;
+    if (!(box.id in sweepLabels)) continue;
     const active = sweeping && ((box.id === "sweep" && side === 0)
       || (box.id === "sweepL" && side < 0) || (box.id === "sweepR" && side > 0));
-    drawButton(ctx, box, box.label, active);
+    drawButton(ctx, box, sweepLabels[box.id], active, { sweep: true });
   }
-  ctx.fillStyle = "#7fb6cf";
-  ctx.font = font(600, 11.5);
+  ctx.fillStyle = TOKENS.faint;
+  ctx.font = font(700, 12.5);
   ctx.textAlign = "center";
-  ctx.fillText("Hold to brush: farther + straighter.", INSET.cx, 634);
-  ctx.fillText("Side sweep drifts the stone that way.", INSET.cx, 652);
+  ctx.fillText("Hold: farther + straighter · side drifts it", INSET.cx, 682);
   ctx.fillText(state.camera && state.camera.overview
-    ? "Overview — whole sheet (V for camera)"
-    : "Camera follows the stone (V overview)", INSET.cx, 678);
+    ? "Overview — whole sheet (V camera)"
+    : "Camera pinned on aim (V overview)", INSET.cx, 702);
   ctx.textAlign = "left";
+}
+
+// Broadcast lower-third: the call as a red-slashed bar over the sheet foot.
+function drawLowerThird(ctx, state) {
+  if (!state.message || state.banner) return;
+  const x = SHEET_SCREEN.x + 10, w = SHEET_SCREEN.w - 20, h = 42;
+  const y = SHEET_SCREEN.y + SHEET_SCREEN.h - h - 8;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.55)";
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = "rgba(7,7,8,0.94)";
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+  ctx.fillStyle = TOKENS.gold;
+  ctx.fillRect(x, y, w, 3);
+  skewRect(ctx, x, y, 96, h, 14);
+  ctx.fillStyle = TOKENS.accent;
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = display(24);
+  ctx.textAlign = "center";
+  ctx.fillText("CALL", x + 48, y + 30);
+  ctx.textAlign = "left";
+  let text = String(state.message).toUpperCase();
+  let size = 25;
+  ctx.font = display(size);
+  while (ctx.measureText(text).width > w - 122 && size > 16) {
+    size -= 1;
+    ctx.font = display(size);
+  }
+  while (ctx.measureText(text).width > w - 122 && text.length > 8) {
+    text = text.slice(0, -2).trimEnd() + "…";
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(text, x + 110, y + h / 2 + size * 0.36);
 }
 
 // --- Banner + help -----------------------------------------------------------
 
 function drawBanner(ctx, state) {
   if (!state.banner) return;
-  // Parked over the lower sheet so the house (top) and the house inset
-  // (right panel) both stay visible.
+  if (state.showGameOverMenu && state.phase === "matchOver") return; // menu instead
+  // Broadcast result block over the lower sheet; house + inset stay visible.
   ctx.save();
-  roundRect(ctx, 400, 468, 480, 150, 22);
-  ctx.fillStyle = "rgba(5,20,36,0.92)";
+  ctx.shadowColor = "rgba(0,0,0,0.6)";
+  ctx.shadowBlur = 22;
+  ctx.shadowOffsetY = 8;
+  roundRect(ctx, 386, 430, 508, 156, 12);
+  ctx.fillStyle = "rgba(7,7,8,0.95)";
   ctx.fill();
-  ctx.strokeStyle = "rgba(255,209,102,0.65)";
-  ctx.lineWidth = 2;
+  ctx.restore();
+  ctx.fillStyle = TOKENS.accent;
+  ctx.fillRect(386, 430, 508, 8);
+  ctx.fillStyle = TOKENS.gold;
+  ctx.fillRect(386, 438, 508, 3);
+  roundRect(ctx, 386, 430, 508, 156, 12);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2.2;
   ctx.stroke();
   ctx.textAlign = "center";
-  ctx.fillStyle = "#ffd166";
-  ctx.font = font(800, 27);
-  wrapPx(ctx, state.banner.title, 440).slice(0, 2).forEach((line, i) => {
-    ctx.fillText(line, 640, 516 + i * 30);
-  });
-  ctx.fillStyle = "#e8f7ff";
-  ctx.font = font(600, 17);
-  ctx.fillText(state.banner.sub, 640, 560);
-  ctx.font = font(600, 14);
-  ctx.fillStyle = "#9fd8ef";
-  ctx.fillText(state.banner.hint, 640, 590);
+  ctx.fillStyle = "#ffffff";
+  fitDisplay(ctx, state.banner.title.toUpperCase(), 472, 48);
+  ctx.fillText(state.banner.title.toUpperCase(), 640, 494);
+  ctx.fillStyle = TOKENS.gold;
+  fitDisplay(ctx, state.banner.sub.toUpperCase(), 472, 29);
+  ctx.fillText(state.banner.sub.toUpperCase(), 640, 538);
+  ctx.font = font(700, 14.5);
+  ctx.fillStyle = TOKENS.muted;
+  ctx.fillText(state.banner.hint, 640, 568);
   ctx.restore();
   ctx.textAlign = "left";
 }
@@ -1326,57 +1619,234 @@ function drawBanner(ctx, state) {
 function drawHelp(ctx, state) {
   if (!state.showHelp) return;
   ctx.save();
-  // Dim the sheet and left panel; the house inset stays readable.
-  ctx.fillStyle = "rgba(3,12,22,0.62)";
-  ctx.fillRect(0, 0, 932, VIEW.height);
-  const x = 150, y = 84, w = 740, h = 552;
-  roundRect(ctx, x, y, w, h, 22);
-  const panelGrad = ctx.createLinearGradient(x, y, x, y + h);
-  panelGrad.addColorStop(0, "rgba(10,38,60,0.97)");
-  panelGrad.addColorStop(1, "rgba(5,20,36,0.97)");
-  ctx.fillStyle = panelGrad;
+  ctx.fillStyle = "rgba(3,3,4,0.72)";
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  const x = 190, y = 62, w = 900, h = 596;
+  panel(ctx, x, y, w, h);
+  skewRect(ctx, x + 30, y + 26, 16, 52, 10);
+  ctx.fillStyle = TOKENS.accent;
   ctx.fill();
-  ctx.strokeStyle = "rgba(120,210,240,0.65)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = "#ffd166";
-  ctx.font = font(800, 28);
-  ctx.fillText("How to play — Aurora Sheet", x + 34, y + 50);
-  ctx.fillStyle = "#9fd8ef";
-  ctx.font = font(600, 15);
-  ctx.fillText("Vertical sheet: house at the top, hack at the bottom · 4 ends · 8 stones each", x + 34, y + 78);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = display(52);
+  ctx.fillText("HOW TO PLAY", x + 60, y + 68);
+  ctx.fillStyle = TOKENS.gold;
+  ctx.font = font(800, 15);
+  ctx.fillText("VERTICAL SHEET: HOUSE AT THE TOP, HACK AT THE BOTTOM · 4 ENDS · 8 STONES EACH", x + 62, y + 94);
   const rows = [
-    ["Aim", "mouse sets the line up the sheet · wheel or ↑↓ sets the weight"],
-    ["Curl path", "the dotted line predicts the bend — A / D flips the spin"],
-    ["Deliver", "click or Space (touch: drag to aim, double-tap)"],
-    ["Camera", "follows the stone as it slides · V toggles the overview"],
-    ["Sweep!", "HOLD Space or a SWEEP button while the stone slides"],
-    ["Side sweep", "Q brushes the left side, E the right — it drifts that way"],
+    ["AIM", "mouse sets the line up the sheet · wheel or ↑↓ sets the weight"],
+    ["CURL PATH", "the dotted line predicts the bend — A / D flips the spin"],
+    ["DELIVER", "click or Space (touch: drag to aim, double-tap)"],
+    ["CAMERA", "pinned while you aim, follows the stone · V toggles overview"],
+    ["SWEEP!", "HOLD Space or a SWEEP button while the stone slides"],
+    ["SIDE SWEEP", "Q brushes the left side, E the right — it drifts that way"],
     ["", "brushing carries it farther and holds it straighter;"],
     ["", "release the brush and it bites and curls. Timing is the skill."],
-    ["Scoring", "only the closest side scores, one per stone beating theirs"],
-    ["Rules", "hammer throws last · short of the hog line is removed ·"],
+    ["SCORING", "only the closest side scores, one per stone beating theirs"],
+    ["RULES", "hammer throws last · short of the hog line is removed ·"],
     ["", "early guards are protected (free guard zone) · tie = extra end"],
-    ["Mode", "Mode button: vs the EMBER AI, or 2P hotseat (pass the mouse)"],
-    ["Keys", "1/2/3 difficulty (vs AI) · M mute · R restart (twice) · ? help"],
+    ["MENUS", "Esc / P pauses · arrows + Enter navigate · quit to menu anytime"],
+    ["KEYS", "1/2/3 difficulty (vs AI) · M mute · R restart (twice) · ? help"],
   ];
-  rows.forEach(([key, text], i) => {
-    const ry = y + 118 + i * 30;
+  rows.forEach(([key, text], ri) => {
+    const ry = y + 138 + ri * 32;
     if (key) {
-      ctx.fillStyle = "#19c2a6";
-      ctx.font = font(800, 15);
-      ctx.fillText(key, x + 34, ry);
+      ctx.fillStyle = TOKENS.gold;
+      ctx.font = display(22);
+      ctx.fillText(key, x + 36, ry);
     }
-    ctx.fillStyle = "#e8f7ff";
-    ctx.font = font(600, 15);
-    ctx.fillText(text, x + 158, ry);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = font(600, 16);
+    ctx.fillText(text, x + 210, ry - 2);
   });
-  ctx.fillStyle = "#ffd166";
-  ctx.font = font(700, 15);
+  ctx.fillStyle = TOKENS.gold;
+  ctx.font = display(24);
   ctx.textAlign = "center";
-  ctx.fillText("Click anywhere or press Esc to close — good curling!", x + w / 2, y + h - 24);
+  ctx.fillText("CLICK ANYWHERE OR PRESS ESC TO CLOSE — GOOD CURLING!", x + w / 2, y + h - 26);
   ctx.restore();
   ctx.textAlign = "left";
+}
+
+// --- Menus -------------------------------------------------------------------
+// One source of truth for overlay buttons: render draws them, main.js
+// hit-tests the same boxes (mouse/touch) and drives keyboard focus.
+// Scenes bypass all of this: staged states carry screen:"game" and no
+// showGameOverMenu/showEndMenu flags, so screenshots stay clean gameplay.
+export function overlayButtons(state) {
+  const col = (items, cx, y0, w, h = 56, gap = 12) =>
+    items.map(([id, label], i) => ({ id, label, x: cx - w / 2, y: y0 + i * (h + gap), w, h }));
+  if (state.screen === "menu") {
+    return col([
+      ["play-ai", "PLAY VS AI"],
+      ["play-2p", "2P HOTSEAT"],
+      ["difficulty", `LEVEL: ${["ROOKIE", "CLUB", "PRO"][state.difficulty ?? 1]}   ◀ ▶`],
+      ["help", "HOW TO PLAY"],
+      ["mute", state.muted ? "SOUND: OFF" : "SOUND: ON"],
+    ], 640, 356, 520, 54, 10);
+  }
+  if (state.paused) {
+    return col([
+      ["resume", "RESUME"],
+      ["restart", "RESTART MATCH"],
+      ["help", "HOW TO PLAY"],
+      ["quit", "QUIT TO MENU"],
+    ], 640, 300, 440, 56, 12);
+  }
+  if (state.showGameOverMenu && state.phase === "matchOver") {
+    return col([
+      ["rematch", "REMATCH"],
+      ["quit", "QUIT TO MENU"],
+    ], 640, 462, 440, 58, 12);
+  }
+  if (state.showEndMenu && state.phase === "endBreak") {
+    return [
+      { id: "continue", label: "CONTINUE ▶", x: 386, y: 600, w: 248, h: 52 },
+      { id: "quit", label: "QUIT TO MENU", x: 646, y: 600, w: 248, h: 52 },
+    ];
+  }
+  return [];
+}
+
+function drawMenuButtons(ctx, state, buttons) {
+  const focus = ((state.menuFocus || 0) % buttons.length + buttons.length) % buttons.length;
+  buttons.forEach((box, i) => {
+    const focused = i === focus;
+    if (focused) { // gold focus halo + arrow, visible at thumbnail size
+      roundRect(ctx, box.x - 7, box.y - 7, box.w + 14, box.h + 14, 12);
+      ctx.strokeStyle = TOKENS.gold;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = TOKENS.gold;
+      ctx.font = display(34);
+      ctx.fillText("▶", box.x - 44, box.y + box.h / 2 + 12);
+    }
+    drawButton(ctx, box, "", focused);
+    // Bigger menu type than HUD buttons.
+    ctx.fillStyle = "#ffffff";
+    fitDisplay(ctx, box.label, box.w - 36, 30);
+    ctx.textAlign = "center";
+    ctx.fillText(box.label, box.x + box.w / 2, box.y + box.h / 2 + 11);
+    ctx.textAlign = "left";
+  });
+}
+
+function drawTitleMenu(ctx, state, now) {
+  drawBackdrop(ctx, now);
+  // House rings looming behind the title, right side.
+  const hx = 1072, hy = 196;
+  const ringColors = ["rgba(30,64,175,0.85)", "rgba(255,255,255,0.9)",
+    "rgba(220,38,38,0.9)", "rgba(255,255,255,0.95)"];
+  [148, 108, 64, 27].forEach((r, i) => {
+    ctx.beginPath();
+    ctx.arc(hx, hy, r, 0, Math.PI * 2);
+    ctx.fillStyle = ringColors[i];
+    ctx.fill();
+  });
+  ctx.beginPath(); ctx.arc(hx, hy, 7, 0, Math.PI * 2);
+  ctx.fillStyle = TOKENS.gold; ctx.fill();
+  drawStoneAt(ctx, hx - 42, hy + 30, 21, 0, 0.8, true, now);
+  drawStoneAt(ctx, hx + 58, hy - 44, 21, 1, 2.2, false, now);
+  drawStoneAt(ctx, 196, 560, 24, 1, 1.4, false, now);
+  drawStoneAt(ctx, 1088, 586, 24, 0, 2.8, false, now);
+
+  // Giant broadcast title.
+  ctx.textAlign = "center";
+  const title = "AURORA SHEET";
+  fitDisplay(ctx, title, 880, 118);
+  const titleW = ctx.measureText(title).width;
+  skewRect(ctx, 640 - titleW / 2 - 44, 66, 22, 104, 20);
+  ctx.fillStyle = TOKENS.accent;
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(title, 652, 162);
+  ctx.fillStyle = TOKENS.gold;
+  ctx.font = font(800, 17);
+  ctx.fillText("C U R L I N G   ·   4   E N D S   ·   HAMMER TAKES THE LAST STONE", 640, 196);
+  ctx.textAlign = "left";
+
+  // Team strip: AURORA vs EMBER.
+  const stripY = 222, stripH = 62;
+  ctx.fillStyle = TEAMS[0].color;
+  ctx.fillRect(380, stripY, 228, stripH);
+  ctx.fillStyle = "#0a0a0c";
+  ctx.fillRect(608, stripY, 64, stripH);
+  ctx.fillStyle = TEAMS[1].color;
+  ctx.fillRect(672, stripY, 228, stripH);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2.4;
+  ctx.strokeRect(380, stripY, 520, stripH);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffffff";
+  fitDisplay(ctx, "AURORA", 200, 38);
+  ctx.fillText("AURORA", 494, stripY + 43);
+  ctx.fillText("EMBER", 786, stripY + 43);
+  ctx.fillStyle = TOKENS.gold;
+  ctx.font = display(30);
+  ctx.fillText("VS", 640, stripY + 42);
+  ctx.fillStyle = TOKENS.muted;
+  ctx.font = font(700, 14.5);
+  ctx.fillText("Draw to the button, guard the house, sweep it home.", 640, 318);
+  ctx.textAlign = "left";
+
+  drawMenuButtons(ctx, state, overlayButtons(state));
+  ctx.fillStyle = TOKENS.faint;
+  ctx.font = font(700, 13.5);
+  ctx.textAlign = "center";
+  ctx.fillText("↑↓ select · Enter confirm · ◀▶ change level · mouse / touch works too", 640, 700);
+  ctx.textAlign = "left";
+}
+
+function drawPauseMenu(ctx, state) {
+  ctx.fillStyle = "rgba(3,3,4,0.68)";
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  panel(ctx, 390, 124, 500, 472);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = display(72);
+  ctx.fillText("PAUSED", 640, 222);
+  ctx.fillStyle = TOKENS.gold;
+  ctx.font = font(800, 14);
+  ctx.fillText(`AURORA ${state.score[0]} : ${state.score[1]} EMBER · END ${Math.min(state.end, ENDS_IN_MATCH)} / ${ENDS_IN_MATCH}`, 640, 252);
+  ctx.textAlign = "left";
+  drawMenuButtons(ctx, state, overlayButtons(state));
+}
+
+function drawGameOverMenu(ctx, state) {
+  ctx.fillStyle = "rgba(3,3,4,0.62)";
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  panel(ctx, 340, 142, 600, 460);
+  const winner = state.score[0] > state.score[1] ? 0 : 1;
+  ctx.textAlign = "center";
+  ctx.fillStyle = TOKENS.gold;
+  ctx.font = font(800, 15);
+  ctx.fillText("FULL TIME", 640, 196);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = display(68);
+  const title = state.banner ? state.banner.title.toUpperCase() : `${TEAMS[winner].name} WINS`;
+  wrapPx(ctx, title, 540).slice(0, 2).forEach((line, li) => {
+    ctx.fillText(line, 640, 256 + li * 62);
+  });
+  // Final scorebug.
+  const bugY = 344;
+  ctx.fillStyle = TEAMS[0].color; ctx.fillRect(452, bugY, 118, 58);
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(570, bugY, 58, 58);
+  ctx.fillStyle = TOKENS.accent; ctx.fillRect(628, bugY, 5, 58);
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(633, bugY, 58, 58);
+  ctx.fillStyle = TEAMS[1].color; ctx.fillRect(691, bugY, 118, 58);
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.2;
+  ctx.strokeRect(452, bugY, 357, 58);
+  ctx.fillStyle = "#ffffff";
+  fitDisplay(ctx, "AURORA", 108, 30);
+  ctx.fillText("AURORA", 511, bugY + 39);
+  ctx.fillText("EMBER", 750, bugY + 39);
+  ctx.fillStyle = "#0a0a0c";
+  ctx.font = display(54);
+  ctx.fillText(String(state.score[0]), 599, bugY + 47);
+  ctx.fillText(String(state.score[1]), 662, bugY + 47);
+  ctx.fillStyle = TOKENS.muted;
+  ctx.font = font(700, 14.5);
+  ctx.fillText(state.message || "", 640, 434);
+  ctx.textAlign = "left";
+  drawMenuButtons(ctx, state, overlayButtons(state));
 }
 
 // --- Main render -------------------------------------------------------------
@@ -1384,6 +1854,11 @@ function drawHelp(ctx, state) {
 export function render(ctx, state, now) {
   const time = typeof now === "number" ? now : (state.now || 0);
   state.now = time;
+  if (state.screen === "menu") {
+    drawTitleMenu(ctx, state, time);
+    drawHelp(ctx, state);
+    return;
+  }
   const view = viewOf(state);
   const result = scoreEnd(state.stones);
 
@@ -1392,7 +1867,7 @@ export function render(ctx, state, now) {
 
   // Everything on the ice is clipped to the centre sheet column.
   ctx.save();
-  roundRect(ctx, SHEET_SCREEN.x, SHEET_SCREEN.y, SHEET_SCREEN.w, SHEET_SCREEN.h, 22);
+  roundRect(ctx, SHEET_SCREEN.x, SHEET_SCREEN.y, SHEET_SCREEN.w, SHEET_SCREEN.h, 14);
   ctx.clip();
   for (const stone of state.stones) {
     if (stone === state.running) drawTrail(ctx, state, stone, 1);
@@ -1419,14 +1894,20 @@ export function render(ctx, state, now) {
   result.counting.forEach((entry, i) => {
     const q = worldToScreen(state, entry.stone.x, entry.stone.y);
     const r = STONE_RADIUS * q.s;
-    drawCountingBadge(ctx, q.x + r * 0.85, q.y - r * 0.85, i + 1, 9);
+    drawCountingBadge(ctx, q.x + r * 0.85, q.y - r * 0.85, i + 1, 11);
   });
   ctx.restore();
 
   drawEdgeChips(ctx, state, view);
+  drawLowerThird(ctx, state);
   drawTopBar(ctx, state);
   drawLeftPanel(ctx, state, time);
   drawRightPanel(ctx, state, result);
   drawBanner(ctx, state);
+  if (state.showEndMenu && state.phase === "endBreak" && !state.paused) {
+    drawMenuButtons(ctx, state, overlayButtons(state));
+  }
+  if (state.showGameOverMenu && state.phase === "matchOver") drawGameOverMenu(ctx, state);
+  if (state.paused) drawPauseMenu(ctx, state);
   drawHelp(ctx, state);
 }

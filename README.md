@@ -4,10 +4,10 @@
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 
-A complete curling match under the northern lights on a **vertical sheet**
+A complete curling match in a **sports-broadcast arena** on a **vertical sheet**
 (house at the top, hack below): skip AURORA against the EMBER AI, or play
 two-player hotseat on one mouse — 4 ends, 8 stones each. Little curlers
-deliver, sweep and skip; the **camera follows the stone** up the sheet while
+deliver, sweep and skip; the **camera stays pinned while you aim** and only follows the stone once it is sliding, up the long sheet, while
 a house inset and the scoreboard stay on screen (V toggles full-sheet
 overview).
 Stones slide, curl and collide; sweeping carries the stone farther and
@@ -19,8 +19,11 @@ zone, extra end and real curling scoring included.
 Open `game/index.html` in a desktop browser (no network needed), or serve the
 folder: `python3 -m http.server -d game 8080`.
 
-A how-to panel opens on the first screen (click / Esc closes it, **?** or
-**H** reopens it).
+A broadcast-style **title menu** opens first: Play vs AI, 2P hotseat,
+difficulty (Rookie/Club/Pro), How to play, and sound on/off — navigate with
+↑↓ + Enter, mouse, or touch. **Esc / P** (or the PAUSE button) pauses
+mid-match (resume / restart / quit to menu); the final whistle brings a
+rematch / quit-to-menu screen. **?** or **H** reopens the how-to panel.
 
 - Mouse: aim line · Wheel / ↑ ↓: weight · A / D: in-turn / out-turn spin
 - The dotted line is the **curl path** — it predicts which way the stone bends
@@ -33,7 +36,7 @@ A how-to panel opens on the first screen (click / Esc closes it, **?** or
   sweeping drifts the stone gently toward the brushed side. When and where
   you brush is the skill.
 - **V** or View button: camera follows the stone / full-sheet overview
-- **Mode** button (or P): vs AI, or **2P hotseat** — Player 1 is AURORA,
+- **Mode** button: vs AI, or **2P hotseat** — Player 1 is AURORA,
   Player 2 is EMBER, same controls, pass the mouse each stone
 - R: restart (press twice to confirm) · 1/2/3: difficulty vs AI · M: mute
 - On-screen buttons for help, turn, mode, level, mute, restart and sweeping
@@ -79,7 +82,7 @@ byte for byte into `out/screenshots/`.
 `game/src/` splits cleanly: `config.js` (rink geometry and tuning),
 `physics.js` (sliding, curl, collisions, scoring, free-guard-zone),
 `match.js` (hammer/score/extra-end rules shared by vs-AI and 2P),
-`ai.js` (the skip, frame-chunked planner), `render.js` (vertical sheet with follow camera, little curlers
+`ai.js` (the skip, frame-chunked planner), `render.js` (long vertical sheet, pinned-aim/follow-slide camera, top-down curlers
 — deliverer, two sweepers, skip — aurora-lit pseudo-3D depth, club
 scoreboard, always-visible house inset, help overlay), `audio.js`
 (WebAudio synthesis, no assets), `scenes.js` (truthful screenshot

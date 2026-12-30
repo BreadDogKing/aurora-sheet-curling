@@ -6,7 +6,7 @@ import { HACK, HOUSE, POWER_MAX, POWER_MIN, STONES_PER_END, TEAMS } from "./conf
 import { anyMoving, enforceHogLine, makeStone, restoreGuards, scoreEnd, snapshotGuards, speedOf, stepStones } from "./physics.js";
 import { createPlanner, endSummary } from "./ai.js";
 import { firstThrower, isHumanControlled, settleEnd, turnForThrown, turnLabel } from "./match.js";
-import { BUTTONS, render, screenAimAngle } from "./render.js";
+import { AIM_CAM_X, BUTTONS, nextCameraX, overlayButtons, render, screenAimAngle } from "./render.js";
 import { buildScene } from "./scenes.js";
 import { chime, clack, ensureAudio, isMuted, setRumble, toggleMute } from "./audio.js";
 
@@ -26,8 +26,13 @@ window.addEventListener("resize", fitCanvas);
 
 const state = {
   phase: "aim",           // aim | sliding | endBreak | matchOver
+  screen: "menu",         // "menu" title screen on load | "game" playing
+  paused: false,          // pause menu over the frozen game (Esc/P/button)
+  menuFocus: 0,           // keyboard/hover focus within overlayButtons()
+  showGameOverMenu: false, // rematch/quit menu after a real match ends
+  showEndMenu: false,      // continue/quit buttons on the end-break banner
   mode: "ai",             // "ai" vs EMBER skip | "2p" local hotseat
-  showHelp: true,         // how-to overlay on the first screen; ? reopens it
+  showHelp: false,        // how-to overlay; menu item or ? opens it
   stones: [],
   thrown: 0,
   turn: 0,
@@ -35,11 +40,11 @@ const state = {
   end: 1,
   score: [0, 0],
   endScores: [],
-  aim: { angle: -0.05, power: 296, spin: 1 },
+  aim: { angle: -0.05, power: 360, spin: 1 },
   running: null,
   sweeping: false,
   sweepSide: 0,           // -1 brush left of path · 0 centre · 1 brush right
-  camera: { x: 460, overview: false }, // world-x focus; V toggles overview
+  camera: { x: AIM_CAM_X, overview: false }, // world-x focus; V toggles overview
   deliverT: 99,           // seconds since release (deliverer slide-out)
   message: "Your stone. Aim for the button, or call a guard.",
   banner: null,
@@ -88,7 +93,11 @@ function resetMatch() {
   state.sweeping = false;
   state.sweepSide = 0;
   state.running = null;
-  state.camera = { x: 460, overview: false };
+  state.paused = false;
+  state.showGameOverMenu = false;
+  state.showEndMenu = false;
+  state.banner = null;
+  state.camera = { x: AIM_CAM_X, overview: false };
   resetEnd();
 }
 
@@ -161,11 +170,15 @@ function finishEnd() {
       hint: "Press R or click to play another match",
     };
     state.message = "Match complete.";
+    state.showGameOverMenu = true;
+    state.menuFocus = 0;
     return;
   }
   // Level after four ends: extra end decides it, hammer rules unchanged.
   state.extraEnd = settled.extraEnd;
   state.phase = "endBreak";
+  state.showEndMenu = true;
+  state.menuFocus = 0;
   state.breakTimer = 3.4;
   state.banner = {
     title: state.extraEnd ? "LEVEL — EXTRA END" : `END ${state.end} — ${endSummary(state.stones)}`,
@@ -207,16 +220,9 @@ function spawnSweepSpray(dt) {
 }
 
 function updateCamera(dt) {
-  if (state.camera.overview) { state.camera.x = 570; return; }
-  let target = 460; // aim: hack low in frame, sheet running up-screen
-  if (state.phase === "sliding" && state.running) {
-    target = Math.max(430, Math.min(855, state.running.x + 110)); // lookahead to house
-  } else if (state.phase === "endBreak" || state.phase === "matchOver") {
-    target = 800; // settle on the house
-  } else if (state.stones.length) {
-    target = 640; // between stones: guards and house both in reach
-  }
-  state.camera.x += (target - state.camera.x) * Math.min(1, dt * 3.2);
+  // Pinned unless a stone is sliding (see nextCameraX contract): aiming
+  // never pans, and the frame freezes on the house when the stone stops.
+  state.camera.x = nextCameraX(state, dt);
 }
 
 function update(dt) {
@@ -274,9 +280,53 @@ function update(dt) {
 }
 
 function advanceEnd() {
+  state.showEndMenu = false;
   state.end += 1;
   resetEnd();
 }
+
+// --- Menu flow -------------------------------------------------------------
+// Title menu on load; pause (Esc/P/button); game-over rematch/quit;
+// end-break continue/quit. Screenshot scenes bypass all of it (screen
+// forced to "game", menu flags cleared) so judging shots stay gameplay.
+function startGame(mode) {
+  state.mode = mode;
+  state.screen = "game";
+  state.showHelp = false;
+  resetMatch();
+  state.message = mode === "2p"
+    ? "2P hotseat: P1 AURORA, P2 EMBER. Pass the mouse each stone."
+    : "Vs AI: you skip AURORA against the EMBER skip. Your stone first.";
+  if (!humanTurn()) state.message = "You hold the hammer — EMBER throws first.";
+}
+function quitToMenu() {
+  state.screen = "menu";
+  state.paused = false;
+  state.showHelp = false;
+  state.menuFocus = 0;
+  resetMatch(); // fresh match staged behind the menu; screen stays "menu"
+  state.screen = "menu";
+}
+function activateOverlay(id) {
+  ensureAudio();
+  if (id === "play-ai") startGame("ai");
+  else if (id === "play-2p") startGame("2p");
+  else if (id === "difficulty") {
+    state.difficulty = (state.difficulty + 1) % 3;
+  } else if (id === "help") state.showHelp = true;
+  else if (id === "mute") { toggleMute(); state.muted = isMuted(); }
+  else if (id === "resume") state.paused = false;
+  else if (id === "restart") { state.screen = "game"; resetMatch(); }
+  else if (id === "rematch") { state.screen = "game"; resetMatch(); }
+  else if (id === "continue") advanceEnd();
+  else if (id === "quit") quitToMenu();
+}
+function overlayAt(p) {
+  const buttons = overlayButtons(state);
+  const idx = buttons.findIndex((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+  return idx >= 0 ? { box: buttons[idx], idx } : null;
+}
+const overlayOpen = () => overlayButtons(state).length > 0;
 
 function requestRestart() {
   const now = performance.now();
@@ -312,6 +362,14 @@ function buttonAt(p) {
 
 function pressButton(id) {
   ensureAudio();
+  if (id === "pause") {
+    if (state.screen === "game" && !state.showGameOverMenu) {
+      state.paused = true;
+      state.menuFocus = 0;
+      state.sweeping = false;
+    }
+    return;
+  }
   if (id === "help") state.showHelp = !state.showHelp;
   if (id === "view") {
     state.camera.overview = !state.camera.overview;
@@ -336,17 +394,23 @@ function pressButton(id) {
 }
 
 canvas.addEventListener("mousemove", (event) => {
-  if (state.showHelp || state.phase !== "aim" || !humanTurn()) return;
+  if (state.showHelp) return;
+  if (overlayOpen()) {
+    const hit = overlayAt(canvasPoint(event));
+    if (hit) state.menuFocus = hit.idx;
+    return;
+  }
+  if (state.phase !== "aim" || !humanTurn()) return;
   const p = canvasPoint(event);
   state.aim.angle = Math.max(-0.16, Math.min(0.16, screenAimAngle(state, p)));
 });
 canvas.addEventListener("wheel", (event) => {
   event.preventDefault();
-  if (state.showHelp) return;
+  if (state.showHelp || overlayOpen()) return;
   state.aim.power = Math.max(POWER_MIN, Math.min(POWER_MAX, state.aim.power - Math.sign(event.deltaY) * 7));
 }, { passive: false });
 canvas.addEventListener("mousedown", (event) => {
-  if (state.showHelp) return;
+  if (state.showHelp || overlayOpen()) return;
   const box = buttonAt(canvasPoint(event));
   // Hold the SWEEP button — or anywhere on the sheet — to brush.
   if (state.phase === "sliding" && humanBrush()
@@ -367,6 +431,12 @@ canvas.addEventListener("click", (event) => {
     state.showHelp = false;
     return;
   }
+  if (overlayOpen()) {
+    const hit = overlayAt(canvasPoint(event));
+    if (hit) { state.menuFocus = hit.idx; activateOverlay(hit.box.id); }
+    else if (state.phase === "endBreak" && state.showEndMenu && !state.paused) advanceEnd();
+    return;
+  }
   const box = buttonAt(canvasPoint(event));
   if (box) {
     if (!["sweep", "sweepL", "sweepR"].includes(box.id)) pressButton(box.id);
@@ -379,7 +449,7 @@ canvas.addEventListener("click", (event) => {
 window.addEventListener("keydown", (event) => {
   if (event.repeat && !event.code.startsWith("Arrow")) return;
   ensureAudio();
-  if (event.code === "Escape") { state.showHelp = false; return; }
+  if (event.code === "Escape" && state.showHelp) { state.showHelp = false; return; }
   if (event.code === "KeyH" || event.key === "?") { state.showHelp = !state.showHelp; return; }
   if (state.showHelp) {
     if (event.code === "Space" || event.code === "Enter") {
@@ -388,9 +458,27 @@ window.addEventListener("keydown", (event) => {
     }
     return;
   }
+  if (overlayOpen()) {
+    const buttons = overlayButtons(state);
+    const focus = ((state.menuFocus || 0) % buttons.length + buttons.length) % buttons.length;
+    if (event.code === "ArrowDown" || event.code === "ArrowRight" && buttons[focus].id !== "difficulty") {
+      state.menuFocus = (focus + 1) % buttons.length;
+    } else if (event.code === "ArrowUp" || event.code === "ArrowLeft" && buttons[focus].id !== "difficulty") {
+      state.menuFocus = (focus - 1 + buttons.length) % buttons.length;
+    } else if ((event.code === "ArrowLeft" || event.code === "ArrowRight")
+        && buttons[focus].id === "difficulty") {
+      state.difficulty = (state.difficulty + (event.code === "ArrowRight" ? 1 : 2)) % 3;
+    } else if (event.code === "Enter" || event.code === "Space") {
+      event.preventDefault();
+      activateOverlay(buttons[focus].id);
+    } else if (event.code === "Escape" || event.code === "KeyP") {
+      if (state.paused) state.paused = false;
+    }
+    return;
+  }
+  if (event.code === "Escape" || event.code === "KeyP") { pressButton("pause"); return; }
   if (event.code === "KeyR") requestRestart();
   if (event.code === "KeyM") pressButton("mute");
-  if (event.code === "KeyP") pressButton("mode");
   if (event.code === "KeyV") pressButton("view");
   if ((event.code === "KeyQ" || event.code === "KeyE")
       && state.phase === "sliding" && humanBrush()) {
@@ -442,6 +530,12 @@ canvas.addEventListener("touchstart", (event) => {
     return;
   }
   const p = canvasPoint(event.touches[0]);
+  if (overlayOpen()) {
+    const hit = overlayAt(p);
+    if (hit) { state.menuFocus = hit.idx; activateOverlay(hit.box.id); }
+    event.preventDefault();
+    return;
+  }
   const box = buttonAt(p);
   const now = performance.now();
   if (box && ["sweep", "sweepL", "sweepR"].includes(box.id) && state.phase === "sliding" && humanBrush()) {
@@ -467,14 +561,27 @@ canvas.addEventListener("touchmove", (event) => {
 }, { passive: false });
 canvas.addEventListener("touchend", () => { if (humanBrush()) { state.sweeping = false; state.sweepSide = 0; } });
 
-if (params.get("scene")) Object.assign(state, buildScene(params.get("scene")));
-else resetMatch();
+if (params.get("scene")) {
+  Object.assign(state, buildScene(params.get("scene")));
+  // Staged screenshots are clean gameplay: never menu/pause/game-over.
+  state.screen = "game";
+  state.paused = false;
+  state.showHelp = false;
+  state.showGameOverMenu = false;
+  state.showEndMenu = false;
+} else {
+  resetMatch();
+  state.screen = "menu"; // real users start at the title menu
+  state.menuFocus = 0;
+}
 
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.033, (now - last) / 1000);
   last = now;
-  if (!params.get("scene") && !state.showHelp) update(dt); // help pauses play
+  const menuFrozen = state.screen === "menu" || state.paused || state.showGameOverMenu
+    || (state.phase === "endBreak" && state.showEndMenu);
+  if (!params.get("scene") && !state.showHelp && !menuFrozen) update(dt);
   const dpr = Number(canvas.dataset.dpr || 1);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   render(ctx, state, now);
