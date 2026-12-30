@@ -7,7 +7,7 @@
 ---
 
 **Project:** Aurora Sheet
-**Generated:** 2026-12-30 15:16:50
+**Generated:** 2026-12-30 15:16:50 · **Recolored:** 2026-12-31 (icy frost)
 **Category:** Sports Team/Club
 **Token files:** `tokens.json` (W3C Design Tokens Community Group JSON).
 **CSS variables:** `tokens.css` (`:root` custom properties).
@@ -21,24 +21,42 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 | Role | Hex | CSS Variable |
 |------|-----|--------------|
-| Primary | `#DC2626` | `--color-primary` |
-| On Primary | `#FFFFFF` | `--color-on-primary` |
-| Secondary | `#EF4444` | `--color-secondary` |
-| On Secondary | `#000000` | `--color-on-secondary` |
-| Accent/CTA | `#DC2626` | `--color-accent` |
-| On Accent/CTA | `#FFFFFF` | `--color-on-accent` |
-| Background | `#FEF2F2` | `--color-background` |
-| Foreground | `#7F1D1D` | `--color-foreground` |
-| Card | `#FFFFFF` | `--color-card` |
-| Card Foreground | `#7F1D1D` | `--color-card-foreground` |
-| Muted | `#F0EDF1` | `--color-muted` |
-| Muted Foreground | `#475569` | `--color-muted-foreground` |
-| Border | `#FECACA` | `--color-border` |
-| Destructive | `#DC2626` | `--color-destructive` |
-| On Destructive | `#FFFFFF` | `--color-on-destructive` |
-| Ring | `#DC2626` | `--color-ring` |
+| Primary (ice cyan) | `#0891B2` | `--color-primary` |
+| On Primary | `#ECFEFF` | `--color-on-primary` |
+| Secondary (bright ice) | `#22D3EE` | `--color-secondary` |
+| On Secondary | `#082F49` | `--color-on-secondary` |
+| Accent/CTA (aurora teal) | `#059669` | `--color-accent` |
+| Aurora light | `#2DD4BF` | `--color-aurora` |
+| On Accent/CTA | `#ECFEFF` | `--color-on-accent` |
+| Background (deep glacial navy) | `#04121F` | `--color-background` |
+| Glacial blue | `#082F49` | `--color-glacial` |
+| Foreground (frost white) | `#ECFEFF` | `--color-foreground` |
+| Card (frosted glass over glacial) | `#082F49` | `--color-card` |
+| Card Foreground | `#ECFEFF` | `--color-card-foreground` |
+| Muted | `#0C4A6E` | `--color-muted` |
+| Muted Foreground | `#A5F3FC` | `--color-muted-foreground` |
+| Border | `#A5F3FC` | `--color-border` |
+| Destructive (icy violet) | `#7C3AED` | `--color-destructive` |
+| On Destructive | `#ECFEFF` | `--color-on-destructive` |
+| Ring | `#22D3EE` | `--color-ring` |
+| Team AURORA (aurora teal) | `#059669` | `--color-team-aurora` |
+| Team EMBER (icy violet-blue) | `#7C3AED` | `--color-team-ember` |
+| House outer ring | `#075985` | `--color-house-ring` |
 
-**Color Notes:** Team red + championship gold [Accent adjusted from #FBBF24]
+**Color Notes:** Icy frost recolor (2026-12-31) of the bold broadcast
+layout — layout, menus and type unchanged, black/red/gold removed.
+Mapping: broadcast red accent -> ice cyan `#0891B2`/`#22D3EE`; championship
+gold -> frost white `#ECFEFF` (END block, hammer strip/badge, counting
+badges, lying pill) and aurora teal `#2DD4BF` (rules, highlights, meter);
+near-black panels/backdrop -> deep glacial navy `#04121F`/`#082F49` with
+glassmorphism frosted panels (rgba white 0.10-0.30 over glacial navy,
+subtle `#A5F3FC` light border, ice-crystal corners, snow specks, cold
+cyan glow, aurora ribbons). Teams: AURORA aurora teal `#059669` (dark
+`#065F46`, light `#99F6E4`) vs EMBER icy violet-blue `#7C3AED` (dark
+`#4C1D95`, light `#DDD6FE`) — no red. House rings are icy blue/frost
+(`#075985` / `#ECFEFF` / `#0891B2` / `#ECFEFF`, aurora-teal button dot)
+instead of the traditional red ring, so teal and violet stones stay
+readable against them; hog/back lines are deep ice cyan `#0369A1`.
 
 ### Typography
 
@@ -68,10 +86,11 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 | Level | Value | Usage |
 |-------|-------|-------|
-| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.05)` | Subtle lift |
-| `--shadow-md` | `0 4px 6px rgba(0,0,0,0.1)` | Cards, buttons |
-| `--shadow-lg` | `0 10px 15px rgba(0,0,0,0.1)` | Modals, dropdowns |
-| `--shadow-xl` | `0 20px 25px rgba(0,0,0,0.15)` | Hero images, featured cards |
+| `--shadow-sm` | `0 1px 2px rgba(2,20,32,0.25)` | Subtle lift |
+| `--shadow-md` | `0 4px 6px rgba(2,20,32,0.35)` | Cards, buttons |
+| `--shadow-lg` | `0 10px 15px rgba(2,20,32,0.4)` | Modals, dropdowns |
+| `--shadow-xl` | `0 20px 25px rgba(2,20,32,0.45)` | Hero images, featured cards |
+| `--glow-cold` | `0 0 18px rgba(34,211,238,0.45)` | Active controls, sheet frame, title |
 
 ---
 
@@ -82,8 +101,8 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 ```css
 /* Primary Button */
 .btn-primary {
-  background: #DC2626;
-  color: #FFFFFF;
+  background: linear-gradient(#22D3EE, #0891B2);
+  color: #ECFEFF;
   padding: 12px 24px;
   border-radius: 8px;
   font-weight: 600;
@@ -96,11 +115,11 @@ Token files are master-level only; `--page` overrides do not emit tokens.
   transform: translateY(-1px);
 }
 
-/* Secondary Button */
+/* Secondary Button (frosted glass) */
 .btn-secondary {
-  background: transparent;
-  color: #7F1D1D;
-  border: 2px solid #DC2626;
+  background: rgba(236, 254, 255, 0.14);
+  color: #ECFEFF;
+  border: 2px solid rgba(165, 243, 252, 0.55);
   padding: 12px 24px;
   border-radius: 8px;
   font-weight: 600;
@@ -113,7 +132,10 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 ```css
 .card {
-  background: #FEF2F2;
+  /* Frosted glass: rgba-white frost layer over deep glacial navy */
+  background: linear-gradient(rgba(236,254,255,0.26), rgba(236,254,255,0.10)), #082F49;
+  border: 1px solid rgba(165, 243, 252, 0.55);
+  color: #ECFEFF;
   border-radius: 12px;
   padding: 24px;
   box-shadow: var(--shadow-md);
@@ -132,16 +154,18 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 ```css
 .input {
   padding: 12px 16px;
-  border: 1px solid #E2E8F0;
+  border: 1px solid rgba(165, 243, 252, 0.55);
+  background: rgba(236, 254, 255, 0.12);
+  color: #ECFEFF;
   border-radius: 8px;
   font-size: 16px;
   transition: border-color 200ms ease;
 }
 
 .input:focus {
-  border-color: #DC2626;
+  border-color: #22D3EE;
   outline: none;
-  box-shadow: 0 0 0 3px #DC262620;
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.35);
 }
 ```
 
@@ -149,12 +173,14 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 ```css
 .modal-overlay {
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(4, 18, 31, 0.68);
   backdrop-filter: blur(4px);
 }
 
 .modal {
-  background: white;
+  background: linear-gradient(rgba(236,254,255,0.26), rgba(236,254,255,0.10)), #082F49;
+  border: 1px solid rgba(165, 243, 252, 0.55);
+  color: #ECFEFF;
   border-radius: 16px;
   padding: 32px;
   box-shadow: var(--shadow-xl);
@@ -167,13 +193,13 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 ## Style Guidelines
 
-**Style:** Vibrant & Block-based
+**Style:** Glassmorphism, icy frost (bold block layout retained)
 
-**Keywords:** Bold, energetic, playful, block layout, geometric shapes, high color contrast, duotone, modern, energetic
+**Keywords:** Frosted glass, glacial navy, ice cyan, aurora teal, snow, ice crystals, cold glow, bold condensed type, high contrast
 
 **Best For:** Startups, creative agencies, gaming, social media, youth-focused, entertainment, consumer
 
-**Key Effects:** Large sections (48px+ gaps), animated patterns, bold hover (color shift), scroll-snap, large type (32px+), 200-300ms
+**Key Effects:** Frosted translucent panels (rgba white 0.10-0.30) with light borders, aurora ribbons, snow specks, ice-crystal corners, cold cyan glow, large type (32px+), 200-300ms
 
 ### Page Pattern
 
@@ -209,7 +235,7 @@ Before delivering any UI code, verify:
 - [ ] All icons from consistent icon set (Heroicons/Lucide)
 - [ ] `cursor-pointer` on all clickable elements
 - [ ] Hover states with smooth transitions (150-300ms)
-- [ ] Light mode: text contrast 4.5:1 minimum
+- [ ] Dark glacial mode: frost text contrast 4.5:1 minimum on panels
 - [ ] Focus states visible for keyboard navigation
 - [ ] `prefers-reduced-motion` respected
 - [ ] Responsive: 375px, 768px, 1024px, 1440px

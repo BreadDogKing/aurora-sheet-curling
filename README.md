@@ -4,7 +4,8 @@
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 
-A complete curling match in a **sports-broadcast arena** on a **vertical sheet**
+A complete curling match in an **icy frost arena** — deep glacial navy,
+frosted-glass panels, aurora ribbons and snow — on a **vertical sheet**
 (house at the top, hack below): skip AURORA against the EMBER AI, or play
 two-player hotseat on one mouse — 4 ends, 8 stones each. Little curlers
 deliver, sweep and skip; the **camera stays pinned while you aim** and only follows the stone once it is sliding, up the long sheet, while
@@ -19,7 +20,7 @@ zone, extra end and real curling scoring included.
 Open `game/index.html` in a desktop browser (no network needed), or serve the
 folder: `python3 -m http.server -d game 8080`.
 
-A broadcast-style **title menu** opens first: Play vs AI, 2P hotseat,
+A bold frost-glass **title menu** opens first: Play vs AI, 2P hotseat,
 difficulty (Rookie/Club/Pro), How to play, and sound on/off — navigate with
 ↑↓ + Enter, mouse, or touch. **Esc / P** (or the PAUSE button) pauses
 mid-match (resume / restart / quit to menu); the final whistle brings a
@@ -83,8 +84,8 @@ byte for byte into `out/screenshots/`.
 `physics.js` (sliding, curl, collisions, scoring, free-guard-zone),
 `match.js` (hammer/score/extra-end rules shared by vs-AI and 2P),
 `ai.js` (the skip, frame-chunked planner), `render.js` (long vertical sheet, pinned-aim/follow-slide camera, top-down curlers
-— deliverer, two sweepers, skip — aurora-lit pseudo-3D depth, club
-scoreboard, always-visible house inset, help overlay), `audio.js`
+— deliverer, two sweepers, skip — icy frost glassmorphism (aurora ribbons, snow, ice crystals),
+scorebug scoreboard, always-visible house inset, help overlay), `audio.js`
 (WebAudio synthesis, no assets), `scenes.js` (truthful screenshot
 positions), `main.js` (match state and input). No dependencies, no network.
 Headless checks: `node tests/sim.test.mjs`.

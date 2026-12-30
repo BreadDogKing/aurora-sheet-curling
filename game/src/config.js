@@ -23,8 +23,9 @@ export const RESTITUTION = 0.92;         // stone-on-stone bounce
 export const POWER_MIN = 200;            // stops short of the hog line
 export const POWER_MAX = 520;            // peel weight, through the house
 export const TEAMS = [
-  { id: "aurora", name: "AURORA", color: "#19c2a6", dark: "#0b6e5d", light: "#b9fff2" },
-  { id: "ember", name: "EMBER", color: "#DC2626", dark: "#7F1D1D", light: "#FECACA" },
+  // Icy frost teams: AURORA aurora-teal vs EMBER icy violet-blue (no red).
+  { id: "aurora", name: "AURORA", color: "#059669", dark: "#065F46", light: "#99F6E4" },
+  { id: "ember", name: "EMBER", color: "#7C3AED", dark: "#4C1D95", light: "#DDD6FE" },
 ];
 // Weight names by release power, calibrated against simulateShot on empty ice:
 // guard ~325 stops in front, button ~360, take-out ~410, peel 450+.
