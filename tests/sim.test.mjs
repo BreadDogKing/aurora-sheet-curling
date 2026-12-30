@@ -1,8 +1,9 @@
 // Headless checks: scoring, hog line, sweep physics, spin, geometry, scenes, AI.
 import assert from "node:assert";
 import { BACK_LINE_X, HOG_LINE_X, HOUSE, SHEET, weightLabel } from "../game/src/config.js";
-import { makeStone, scoreEnd, enforceHogLine, inFreeGuardZone, simulateShot, stepStones } from "../game/src/physics.js";
-import { chooseCall, planDelivery } from "../game/src/ai.js";
+import { makeStone, scoreEnd, enforceHogLine, inFreeGuardZone, restoreGuards, simulateShot, snapshotGuards, stepStones } from "../game/src/physics.js";
+import { chooseCall, createPlanner, planDelivery } from "../game/src/ai.js";
+import { firstThrower, isHumanControlled, settleEnd, turnForThrown, turnLabel } from "../game/src/match.js";
 import { buildScene } from "../game/src/scenes.js";
 
 // Scoring around the button at (895, 378).
@@ -32,7 +33,7 @@ assert.equal(weightLabel(400), "Peel");
 // Sweeping: farther and straighter (real curling), never more curl.
 const unswept = simulateShot([], 0, 270, 1, false).end;
 const swept = simulateShot([], 0, 270, 1, true).end;
-assert.ok(swept.x > unswept.x + 60, `sweep carries farther ${unswept.x} -> ${swept.x}`);
+assert.ok(swept.x > unswept.x + 150, `sweep carries farther ${unswept.x} -> ${swept.x}`);
 assert.ok(Math.abs(swept.y - 378) < Math.abs(unswept.y - 378),
   `sweep straightens dy ${unswept.y - 378} -> ${swept.y - 378}`);
 
@@ -83,6 +84,83 @@ assert.ok(cover.running && Math.hypot(cover.running.vx, cover.running.vy) > 20,
 assert.equal(scoreEnd(buildScene("end").stones).points, 2);
 assert.equal(scoreEnd(buildScene("end").stones).team, 0);
 assert.equal(scoreEnd(buildScene("final").stones).team, 1);
+
+// Async AI: chunked planning evaluates the same candidates in the same
+// order, so it lands on the identical plan as the synchronous search —
+// it just never spends more than its frame budget in one slice.
+function seededRandom(seed) {
+  let s = seed;
+  return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+}
+{
+  const crowded = Array.from({length:14},(_,i)=>makeStone(i%2,820+i*12,320+i*7));
+  const position = { stones: crowded, thrown: 14, hammer: 1 };
+  const syncPlan = planDelivery(position, seededRandom(42));
+  const planner = createPlanner(position, seededRandom(42));
+  planner.step(0); // zero budget still makes progress, cannot livelock
+  assert.equal(planner.done, false, "one slice must not finish the search");
+  assert.ok(planner.evaluated >= 1, "zero-budget slice evaluates a candidate");
+  let slices = 0;
+  while (!planner.done && slices < 10000) { planner.step(2); slices++; }
+  assert.ok(planner.done, "chunked planner finishes");
+  assert.ok(slices > 10, `search spread across frames (${slices} slices)`);
+  assert.deepEqual(planner.plan, syncPlan, "chunked plan equals synchronous plan");
+}
+
+// Two-player hotseat: both sides human, hammer/score/FGZ/extra end shared
+// with vs-AI through match.js.
+assert.equal(isHumanControlled("2p", 0), true);
+assert.equal(isHumanControlled("2p", 1), true, "Player 2 throws EMBER by hand");
+assert.equal(isHumanControlled("ai", 0), true);
+assert.equal(isHumanControlled("ai", 1), false, "EMBER is the AI in vs-AI");
+assert.equal(turnLabel("2p", 1), "EMBER (Player 2)");
+// Alternation: hammer team throws last, whoever holds it.
+for (const hammer of [0, 1]) {
+  assert.equal(turnForThrown(0, hammer), firstThrower(hammer));
+  assert.equal(turnForThrown(15, hammer), hammer, "hammer throws the last stone");
+  const counts = [0, 0];
+  for (let t = 0; t < 16; t++) counts[turnForThrown(t, hammer)]++;
+  assert.deepEqual(counts, [8, 8], "eight stones each");
+}
+{
+  // AURORA scores 2 in end 4 and leads: match over, hammer would pass.
+  const settled = settleEnd({
+    stones: [makeStone(0, 895, 378), makeStone(0, 915, 378), makeStone(1, 955, 378)],
+    score: [2, 3], hammer: 0, end: 4,
+  });
+  assert.deepEqual(settled.score, [4, 3]);
+  assert.equal(settled.hammer, 1, "hammer passes to the team that did not score");
+  assert.equal(settled.over, true);
+  assert.equal(settled.winner, 0);
+  // Level after four ends: extra end, not over.
+  const level = settleEnd({
+    stones: [makeStone(1, 895, 378)],
+    score: [3, 2], hammer: 1, end: 4,
+  });
+  assert.deepEqual(level.score, [3, 3]);
+  assert.equal(level.over, false);
+  assert.equal(level.extraEnd, true, "tied match goes to an extra end");
+  assert.equal(level.hammer, 0);
+  // Blank end keeps the hammer and scores nothing.
+  const blank = settleEnd({ stones: [makeStone(0, 400, 378)], score: [1, 1], hammer: 1, end: 2 });
+  assert.deepEqual(blank.score, [1, 1]);
+  assert.equal(blank.hammer, 1, "blank end keeps the hammer");
+  assert.equal(blank.extraEnd, false);
+}
+{
+  // FGZ in either mode: knocking out an early guard restores it and
+  // removes the delivered stone; leaving it alone changes nothing.
+  const guard = makeStone(1, 705, 385);
+  const shooter = makeStone(0, 800, 378);
+  const snapshot = snapshotGuards([guard, shooter], 0);
+  assert.equal(snapshot.length, 1);
+  assert.equal(restoreGuards(snapshot, shooter), false, "guard untouched: no foul");
+  guard.live = false; guard.x = 900;
+  assert.equal(restoreGuards(snapshot, shooter), true, "guard knocked out: foul");
+  assert.equal(guard.live, true);
+  assert.equal(guard.x, 705, "guard restored to its spot");
+  assert.equal(shooter.live, false, "delivered stone removed");
+}
 
 // AI planning stays responsive in a crowded house.
 const stones = Array.from({length:14},(_,i)=>makeStone(i%2,820+i*12,320+i*7));

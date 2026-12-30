@@ -1,9 +1,11 @@
-// Aurora Sheet: a complete curling match against the EMBER skip.
-// Mouse aim, wheel weight, click to deliver; brush to carry farther and
-// hold the line straighter — release and the stone curls.
-import { ENDS_IN_MATCH, HACK, HOUSE, POWER_MAX, POWER_MIN, STONES_PER_END, TEAMS } from "./config.js";
-import { anyMoving, distanceToButton, enforceHogLine, inFreeGuardZone, makeStone, scoreEnd, speedOf, stepStones } from "./physics.js";
-import { endSummary, planDelivery } from "./ai.js";
+// Aurora Sheet: a complete curling match — against the EMBER skip, or
+// two-player hotseat on one mouse. Mouse aim, wheel weight, click to
+// deliver; hold SPACE (or the SWEEP button) to brush the stone farther
+// and straighter — release and it curls.
+import { HACK, HOUSE, POWER_MAX, POWER_MIN, STONES_PER_END, TEAMS } from "./config.js";
+import { anyMoving, enforceHogLine, makeStone, restoreGuards, scoreEnd, snapshotGuards, speedOf, stepStones } from "./physics.js";
+import { createPlanner, endSummary } from "./ai.js";
+import { firstThrower, isHumanControlled, settleEnd, turnForThrown, turnLabel } from "./match.js";
 import { BUTTONS, render } from "./render.js";
 import { buildScene } from "./scenes.js";
 import { chime, clack, ensureAudio, isMuted, setRumble, toggleMute } from "./audio.js";
@@ -24,6 +26,8 @@ window.addEventListener("resize", fitCanvas);
 
 const state = {
   phase: "aim",           // aim | sliding | endBreak | matchOver
+  mode: "ai",             // "ai" vs EMBER skip | "2p" local hotseat
+  showHelp: true,         // how-to overlay on the first screen; ? reopens it
   stones: [],
   thrown: 0,
   turn: 0,
@@ -38,6 +42,7 @@ const state = {
   banner: null,
   countingStone: null,
   aiTimer: 0,
+  aiPlanner: null,        // frame-chunked EMBER search, while it "thinks"
   difficulty: 1, // 0 Rookie · 1 Club · 2 Pro (AI error + aim-guide length)
   breakTimer: 0,
   extraEnd: false,
@@ -47,22 +52,27 @@ const state = {
   guardSnapshot: null,
 };
 
-function firstThrower() {
-  return state.hammer === 0 ? 1 : 0;
-}
+const humanTurn = () => isHumanControlled(state.mode, state.turn);
+const humanBrush = () => state.running && isHumanControlled(state.mode, state.running.team);
 
 function resetEnd() {
   state.stones = [];
   state.thrown = 0;
-  state.turn = firstThrower();
+  state.turn = firstThrower(state.hammer);
   state.phase = "aim";
   state.banner = null;
   state.countingStone = null;
   state.particles = [];
-  state.message = state.turn === 0
-    ? `End ${state.end}. You throw first; ${TEAMS[state.hammer].name} holds the hammer.`
-    : `End ${state.end}. You hold the hammer — last stone is yours.`;
-  if (state.turn === 1) state.aiTimer = 1.1;
+  state.aiPlanner = null;
+  if (state.mode === "2p") {
+    state.message = `End ${state.end}. ${turnLabel(state.mode, state.turn)} throws first; `
+      + `${TEAMS[state.hammer].name} holds the hammer.`;
+  } else {
+    state.message = state.turn === 0
+      ? `End ${state.end}. You throw first; ${TEAMS[state.hammer].name} holds the hammer.`
+      : `End ${state.end}. You hold the hammer — last stone is yours.`;
+  }
+  if (!humanTurn()) state.aiTimer = 1.25;
 }
 
 function resetMatch() {
@@ -72,14 +82,15 @@ function resetMatch() {
   state.hammer = 1;
   state.extraEnd = false;
   state.confirmRestartUntil = 0;
+  state.sweeping = false;
+  state.running = null;
   resetEnd();
 }
 
 function deliver(angle, power, spin) {
   // Free guard zone: snapshot opponent guards before the first five stones.
   state.guardSnapshot = state.thrown < 5
-    ? state.stones.filter((s) => s.team !== state.turn && inFreeGuardZone(s))
-      .map((s) => ({ stone: s, x: s.x, y: s.y, angle: s.angle }))
+    ? snapshotGuards(state.stones, state.turn)
     : null;
   const stone = makeStone(state.turn, HACK.x, HACK.y);
   stone.vx = Math.cos(angle) * power;
@@ -88,29 +99,16 @@ function deliver(angle, power, spin) {
   state.stones.push(stone);
   state.running = stone;
   state.phase = "sliding";
-  state.message = state.turn === 0 ? "Stone away — hold SPACE to sweep!" : "EMBER delivers…";
+  state.aiPlanner = null;
+  state.message = humanBrush()
+    ? `${TEAMS[state.turn].name} away — hold SPACE to sweep it farther!`
+    : "EMBER delivers…";
   ensureAudio();
 }
 
-function applyFreeGuardZone() {
-  if (!state.guardSnapshot) return false;
-  const violated = state.guardSnapshot.some(({ stone }) => !stone.live);
-  if (!violated) return false;
-  for (const { stone, x, y, angle } of state.guardSnapshot) {
-    stone.x = x;
-    stone.y = y;
-    stone.angle = angle;
-    stone.vx = 0;
-    stone.vy = 0;
-    stone.live = true;
-  }
-  if (state.running) state.running.live = false;
-  state.message = "Free guard zone! Guard restored, stone removed.";
-  return true;
-}
-
 function finishDelivery() {
-  const fgz = applyFreeGuardZone();
+  const fgz = restoreGuards(state.guardSnapshot, state.running);
+  if (fgz) state.message = "Free guard zone! Guard restored, stone removed.";
   const removed = !fgz && enforceHogLine(state.running);
   if (removed) state.message = "Short of the hog line — stone removed.";
   if (state.running) state.running.trailFade = 1;
@@ -120,13 +118,17 @@ function finishDelivery() {
   state.thrown += 1;
   updateCounting();
   if (state.thrown >= STONES_PER_END * 2) return finishEnd();
-  state.turn = state.thrown % 2 === 0 ? firstThrower() : 1 - firstThrower();
+  state.turn = turnForThrown(state.thrown, state.hammer);
   state.phase = "aim";
-  if (state.turn === 1) {
-    state.aiTimer = 1.15;
+  if (!humanTurn()) {
+    state.aiTimer = 1.25;
+    state.aiPlanner = null; // created on the next frame, then chunked
     state.message = "EMBER skip is reading the house…";
   } else if (!removed && !fgz) {
-    state.message = state.thrown >= 14 ? "Last stone — make it count." : "Your stone. Draw, guard, or take out?";
+    const last = state.thrown >= 14;
+    state.message = state.mode === "2p"
+      ? `${turnLabel(state.mode, state.turn)} to play.${last ? " Last stone — make it count." : ""}`
+      : last ? "Last stone — make it count." : "Your stone. Draw, guard, or take out?";
   }
 }
 
@@ -136,19 +138,17 @@ function updateCounting() {
 }
 
 function finishEnd() {
-  const result = scoreEnd(state.stones);
-  if (result.team >= 0) {
-    state.score[result.team] += result.points;
-    state.hammer = 1 - result.team;
-  }
-  state.endScores.push(result);
-  chime(result.team === 0);
-  const tied = state.score[0] === state.score[1];
-  if (state.end >= ENDS_IN_MATCH && !tied) {
+  const settled = settleEnd(state);
+  state.score = settled.score;
+  state.hammer = settled.hammer;
+  state.endScores.push(settled.result);
+  chime(state.mode === "2p" ? settled.result.team >= 0 : settled.result.team === 0);
+  if (settled.over) {
     state.phase = "matchOver";
-    const won = state.score[0] > state.score[1];
     state.banner = {
-      title: won ? "AURORA WINS THE SHEET" : "EMBER TAKES THE SHEET",
+      title: state.mode === "2p"
+        ? `${TEAMS[settled.winner].name} WINS THE SHEET`
+        : settled.winner === 0 ? "AURORA WINS THE SHEET" : "EMBER TAKES THE SHEET",
       sub: `Final score — AURORA ${state.score[0]} : ${state.score[1]} EMBER`,
       hint: "Press R or click to play another match",
     };
@@ -156,7 +156,7 @@ function finishEnd() {
     return;
   }
   // Level after four ends: extra end decides it, hammer rules unchanged.
-  state.extraEnd = state.end >= ENDS_IN_MATCH && tied;
+  state.extraEnd = settled.extraEnd;
   state.phase = "endBreak";
   state.breakTimer = 3.4;
   state.banner = {
@@ -177,6 +177,27 @@ function spawnImpact(x, y, strength) {
   }
 }
 
+// Snow spray off the brush while sweeping, whoever is holding it.
+function spawnSweepSpray(dt) {
+  const r = state.running;
+  if (!r || !state.sweeping || speedOf(r) <= 20) return;
+  const speed = speedOf(r);
+  const dx = r.vx / speed;
+  const dy = r.vy / speed;
+  const count = Math.max(1, Math.round(dt * 90));
+  for (let i = 0; i < count; i++) {
+    const lat = (Math.random() - 0.5) * 52;
+    state.particles.push({
+      x: r.x + dx * 34 - dy * lat,
+      y: r.y + dy * 34 + dx * lat,
+      vx: -dx * (40 + Math.random() * 70) - dy * (Math.random() - 0.5) * 60,
+      vy: -dy * (40 + Math.random() * 70) + dx * (Math.random() - 0.5) * 60,
+      life: 0.35 + Math.random() * 0.3,
+    });
+  }
+  if (state.particles.length > 320) state.particles.splice(0, state.particles.length - 320);
+}
+
 function update(dt) {
   for (const stone of state.stones) {
     if (stone.trailFade > 0 && stone !== state.running) {
@@ -189,12 +210,13 @@ function update(dt) {
   }
   if (state.phase === "sliding") {
     // EMBER brushes when its stone looks like stopping short of the house.
-    if (state.running && state.running.team === 1) {
+    if (state.mode === "ai" && state.running && state.running.team === 1) {
       const r = state.running;
       const stoppingX = r.x + (r.vx * r.vx) / (2 * 58);
       state.sweeping = !r.hitLiveStone && r.x < HOUSE.x - 160
         && stoppingX < HOUSE.x - 110 && speedOf(r) > 60;
     }
+    spawnSweepSpray(dt);
     stepStones(state.stones, dt, state.sweeping, state.running);
     let loudest = 0;
     for (const s of state.stones) {
@@ -208,10 +230,16 @@ function update(dt) {
     setRumble(state.running ? speedOf(state.running) / 900 : 0, state.sweeping);
     updateCounting();
     if (!anyMoving(state.stones)) finishDelivery();
-  } else if (state.phase === "aim" && state.turn === 1) {
+  } else if (state.phase === "aim" && !humanTurn()) {
+    // The skip "thinks" for a beat while its search runs in small slices
+    // across frames — the tab never stalls on one long planning block.
+    if (!state.aiPlanner) {
+      state.aiPlanner = createPlanner(state, Math.random, [1.9, 1, 0.45][state.difficulty]);
+    }
+    state.aiPlanner.step(6);
     state.aiTimer -= dt;
-    if (state.aiTimer <= 0) {
-      const plan = planDelivery(state, Math.random, [1.9, 1, 0.45][state.difficulty]);
+    if (state.aiTimer <= 0 && state.aiPlanner.done) {
+      const plan = state.aiPlanner.plan;
       state.message = `EMBER calls: ${plan.label}.`;
       deliver(plan.angle, plan.power, plan.spin);
     }
@@ -236,7 +264,16 @@ function requestRestart() {
   }
 }
 
-// --- Input: mouse aims, wheel sets weight, A/D turn, click delivers, SPACE sweeps.
+function toggleMode() {
+  state.mode = state.mode === "ai" ? "2p" : "ai";
+  resetMatch();
+  state.message = state.mode === "2p"
+    ? "2P hotseat: P1 AURORA, P2 EMBER. Pass the mouse each stone."
+    : "Vs AI: you skip AURORA against the EMBER skip.";
+}
+
+// --- Input: mouse aims, wheel sets weight, A/D turn, click delivers,
+// SPACE (or holding the SWEEP button / sheet) sweeps.
 function canvasPoint(event) {
   const rect = canvas.getBoundingClientRect();
   return {
@@ -251,10 +288,16 @@ function buttonAt(p) {
 
 function pressButton(id) {
   ensureAudio();
+  if (id === "help") state.showHelp = !state.showHelp;
   if (id === "turn") state.aim.spin = -state.aim.spin;
+  if (id === "mode") toggleMode();
   if (id === "difficulty") {
-    state.difficulty = (state.difficulty + 1) % 3;
-    state.message = `Level: ${["Rookie", "Club", "Pro"][state.difficulty]}.`;
+    if (state.mode === "2p") {
+      state.message = "Difficulty applies against the AI — 2P is all human.";
+    } else {
+      state.difficulty = (state.difficulty + 1) % 3;
+      state.message = `Level: ${["Rookie", "Club", "Pro"][state.difficulty]}.`;
+    }
   }
   if (id === "mute") {
     toggleMute();
@@ -265,28 +308,36 @@ function pressButton(id) {
 }
 
 canvas.addEventListener("mousemove", (event) => {
-  if (state.phase !== "aim" || state.turn !== 0) return;
+  if (state.showHelp || state.phase !== "aim" || !humanTurn()) return;
   const p = canvasPoint(event);
   const angle = Math.atan2(p.y - HACK.y, Math.max(60, p.x - HACK.x));
   state.aim.angle = Math.max(-0.16, Math.min(0.16, angle));
 });
 canvas.addEventListener("wheel", (event) => {
   event.preventDefault();
+  if (state.showHelp) return;
   state.aim.power = Math.max(POWER_MIN, Math.min(POWER_MAX, state.aim.power - Math.sign(event.deltaY) * 7));
 }, { passive: false });
 canvas.addEventListener("mousedown", (event) => {
+  if (state.showHelp) return;
   const box = buttonAt(canvasPoint(event));
-  if (box && box.id === "sweep" && state.phase === "sliding"
-      && state.running && state.running.team === 0) {
+  // Hold the SWEEP button — or anywhere on the sheet — to brush.
+  if (state.phase === "sliding" && humanBrush() && (!box || box.id === "sweep")) {
     state.sweeping = true;
     ensureAudio();
   }
 });
 window.addEventListener("mouseup", () => {
-  if (state.running && state.running.team === 0) state.sweeping = false;
+  if (humanBrush()) state.sweeping = false;
 });
 canvas.addEventListener("click", (event) => {
   ensureAudio();
+  if (state.showHelp) {
+    // Any click dismisses the how-to (the ? button reopens it); the click
+    // must not also deliver a stone.
+    state.showHelp = false;
+    return;
+  }
   const box = buttonAt(canvasPoint(event));
   if (box) {
     if (box.id !== "sweep") pressButton(box.id);
@@ -294,13 +345,23 @@ canvas.addEventListener("click", (event) => {
   }
   if (state.phase === "matchOver") return resetMatch();
   if (state.phase === "endBreak") return advanceEnd();
-  if (state.phase === "aim" && state.turn === 0) deliver(state.aim.angle, state.aim.power, state.aim.spin);
+  if (state.phase === "aim" && humanTurn()) deliver(state.aim.angle, state.aim.power, state.aim.spin);
 });
 window.addEventListener("keydown", (event) => {
   if (event.repeat && !event.code.startsWith("Arrow")) return;
   ensureAudio();
+  if (event.code === "Escape") { state.showHelp = false; return; }
+  if (event.code === "KeyH" || event.key === "?") { state.showHelp = !state.showHelp; return; }
+  if (state.showHelp) {
+    if (event.code === "Space" || event.code === "Enter") {
+      event.preventDefault();
+      state.showHelp = false;
+    }
+    return;
+  }
   if (event.code === "KeyR") requestRestart();
   if (event.code === "KeyM") pressButton("mute");
+  if (event.code === "KeyP") pressButton("mode");
   if (event.code === "Digit1") state.difficulty = 0;
   if (event.code === "Digit2") state.difficulty = 1;
   if (event.code === "Digit3") state.difficulty = 2;
@@ -312,14 +373,14 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "ArrowRight") state.aim.angle = Math.min(0.16, state.aim.angle + 0.004);
   if (event.code === "Space") {
     event.preventDefault();
-    if (state.phase === "sliding" && state.running && state.running.team === 0) state.sweeping = true;
-    else if (state.phase === "aim" && state.turn === 0) deliver(state.aim.angle, state.aim.power, state.aim.spin);
+    if (state.phase === "sliding" && humanBrush()) state.sweeping = true;
+    else if (state.phase === "aim" && humanTurn()) deliver(state.aim.angle, state.aim.power, state.aim.spin);
     else if (state.phase === "endBreak") advanceEnd();
     else if (state.phase === "matchOver") resetMatch();
   }
 });
 window.addEventListener("keyup", (event) => {
-  if (event.code === "Space") state.sweeping = false;
+  if (event.code === "Space" && humanBrush()) state.sweeping = false;
 });
 window.addEventListener("blur", () => {
   state.sweeping = false;
@@ -336,29 +397,33 @@ let lastTap = 0;
 canvas.addEventListener("touchstart", (event) => {
   ensureAudio();
   if (!event.touches.length) return;
+  if (state.showHelp) {
+    state.showHelp = false;
+    event.preventDefault();
+    return;
+  }
   const p = canvasPoint(event.touches[0]);
   const box = buttonAt(p);
   const now = performance.now();
-  if (box && box.id === "sweep" && state.phase === "sliding"
-      && state.running && state.running.team === 0) state.sweeping = true;
+  if (box && box.id === "sweep" && state.phase === "sliding" && humanBrush()) state.sweeping = true;
   else if (box) pressButton(box.id);
-  else if (state.phase === "sliding" && state.running && state.running.team === 0) state.sweeping = true;
+  else if (state.phase === "sliding" && humanBrush()) state.sweeping = true;
   else if (state.phase === "matchOver") resetMatch();
   else if (state.phase === "endBreak") advanceEnd();
-  else if (state.phase === "aim" && state.turn === 0 && now - lastTap < 350) {
+  else if (state.phase === "aim" && humanTurn() && now - lastTap < 350) {
     deliver(state.aim.angle, state.aim.power, state.aim.spin);
   }
   lastTap = now;
   event.preventDefault();
 }, { passive: false });
 canvas.addEventListener("touchmove", (event) => {
-  if (state.phase !== "aim" || state.turn !== 0 || !event.touches.length) return;
+  if (state.showHelp || state.phase !== "aim" || !humanTurn() || !event.touches.length) return;
   const p = canvasPoint(event.touches[0]);
   state.aim.angle = Math.max(-0.16, Math.min(0.16, Math.atan2(p.y - HACK.y, Math.max(60, p.x - HACK.x))));
   state.aim.power = Math.max(POWER_MIN, Math.min(POWER_MAX, POWER_MIN + (p.x - HACK.x) / 2.6));
   event.preventDefault();
 }, { passive: false });
-canvas.addEventListener("touchend", () => { state.sweeping = false; });
+canvas.addEventListener("touchend", () => { if (humanBrush()) state.sweeping = false; });
 
 if (params.get("scene")) Object.assign(state, buildScene(params.get("scene")));
 else resetMatch();
@@ -367,7 +432,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.033, (now - last) / 1000);
   last = now;
-  if (!params.get("scene")) update(dt);
+  if (!params.get("scene") && !state.showHelp) update(dt); // help pauses play
   const dpr = Number(canvas.dataset.dpr || 1);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   render(ctx, state, now);

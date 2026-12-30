@@ -10,6 +10,7 @@ function baseState() {
     running: null, sweeping: false, message: "", banner: null,
     countingStone: null, aiTimer: 0, difficulty: 1, breakTimer: 0,
     extraEnd: false, particles: [], confirmRestartUntil: 0,
+    mode: "ai", showHelp: false, muted: false,
   };
 }
 

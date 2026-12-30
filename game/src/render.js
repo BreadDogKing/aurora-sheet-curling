@@ -1,6 +1,7 @@
 // All drawing: aurora-lit ice, the house, stones, brush trails and scoreboard.
 import { BACK_LINE_X, ENDS_IN_MATCH, HACK, HOG_LINE_X, HOUSE, POWER_MAX, POWER_MIN, SHEET, STONE_RADIUS, TEAMS, VIEW, weightLabel } from "./config.js";
 import { distanceToButton, scoreEnd, simulateShot, speedOf } from "./physics.js";
+import { isHumanControlled, modeLabel } from "./match.js";
 
 const pebbles = Array.from({ length: 900 }, (_, i) => ({
   x: SHEET.x + ((i * 7919) % SHEET.width),
@@ -12,11 +13,13 @@ const pebbles = Array.from({ length: 900 }, (_, i) => ({
 // Clickable controls in the side panel; main.js hit-tests the same boxes.
 export const PANEL_X = 1096;
 export const BUTTONS = [
-  { id: "turn", x: PANEL_X + 14, y: 408, w: 140, h: 30 },
-  { id: "difficulty", x: PANEL_X + 14, y: 444, w: 140, h: 30 },
-  { id: "mute", x: PANEL_X + 14, y: 480, w: 66, h: 30 },
-  { id: "restart", x: PANEL_X + 88, y: 480, w: 66, h: 30 },
-  { id: "sweep", x: PANEL_X + 14, y: 516, w: 140, h: 34 },
+  { id: "help", x: PANEL_X + 128, y: 128, w: 28, h: 28 },
+  { id: "turn", x: PANEL_X + 14, y: 400, w: 140, h: 28 },
+  { id: "mode", x: PANEL_X + 14, y: 432, w: 140, h: 28 },
+  { id: "difficulty", x: PANEL_X + 14, y: 464, w: 140, h: 28 },
+  { id: "mute", x: PANEL_X + 14, y: 496, w: 66, h: 28 },
+  { id: "restart", x: PANEL_X + 88, y: 496, w: 66, h: 28 },
+  { id: "sweep", x: PANEL_X + 14, y: 528, w: 140, h: 30 },
 ];
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -76,6 +79,30 @@ function drawSheet(ctx) {
 }
 
 function paintSheet(ctx) {
+  // Rink boards: outer frame, lit top rail, shaded near side.
+  const bx = SHEET.x - 14, by = SHEET.y - 14;
+  const bw = SHEET.width + 28, bh = SHEET.height + 28;
+  const board = ctx.createLinearGradient(bx, by, bx, by + bh);
+  board.addColorStop(0, "#2c5d84");
+  board.addColorStop(0.5, "#173d5c");
+  board.addColorStop(1, "#0d2a42");
+  roundRect(ctx, bx, by, bw, bh, 34);
+  ctx.fillStyle = board;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(160,220,250,0.55)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.35)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(bx + 30, by + 3);
+  ctx.lineTo(bx + bw - 30, by + 3);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(0,0,0,0.45)";
+  ctx.beginPath();
+  ctx.moveTo(bx + 30, by + bh - 3);
+  ctx.lineTo(bx + bw - 30, by + bh - 3);
+  ctx.stroke();
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.55)";
   ctx.shadowBlur = 34;
@@ -103,6 +130,25 @@ function paintSheet(ctx) {
   sheen.addColorStop(1, "rgba(80,200,255,0.10)");
   ctx.fillStyle = sheen;
   ctx.fillRect(SHEET.x, SHEET.y, SHEET.width, SHEET.height);
+  // Polished-ice reflection: two soft diagonal gloss bands and the aurora
+  // mirrored faintly along the far side.
+  for (const [off, alpha] of [[180, 0.10], [560, 0.07]]) {
+    const gloss = ctx.createLinearGradient(SHEET.x + off, SHEET.y, SHEET.x + off + 220, SHEET.y + SHEET.height);
+    gloss.addColorStop(0, "rgba(255,255,255,0)");
+    gloss.addColorStop(0.5, `rgba(255,255,255,${alpha})`);
+    gloss.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = gloss;
+    ctx.fillRect(SHEET.x, SHEET.y, SHEET.width, SHEET.height);
+  }
+  ctx.strokeStyle = "rgba(46,255,190,0.10)";
+  ctx.lineWidth = 16;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (let x = SHEET.x; x <= SHEET.x + SHEET.width; x += 24) {
+    const y = SHEET.y + 44 + Math.sin(x / 170) * 13;
+    if (x === SHEET.x) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
   // Free guard zone tint between hog line and house.
   ctx.fillStyle = "rgba(255,209,102,0.10)";
   ctx.fillRect(HOG_LINE_X, SHEET.y, HOUSE.x - HOUSE.radii[0] - HOG_LINE_X, SHEET.height);
@@ -125,6 +171,11 @@ function paintSheet(ctx) {
     ctx.fill();
     ctx.strokeStyle = "rgba(30,70,110,0.35)";
     ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(HOUSE.x, HOUSE.y + 2, radius - 1, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.strokeStyle = "rgba(20,50,85,0.20)";
+    ctx.lineWidth = 3;
     ctx.stroke();
   });
   ctx.beginPath();
@@ -166,8 +217,8 @@ function drawTrail(ctx, stone, alpha) {
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
-    ctx.strokeStyle = b.swept ? "rgba(25,194,166,0.55)" : "rgba(90,140,175,0.30)";
-    ctx.lineWidth = b.swept ? 13 : 7;
+    ctx.strokeStyle = b.swept ? "rgba(25,194,166,0.70)" : "rgba(90,140,175,0.30)";
+    ctx.lineWidth = b.swept ? 17 : 7;
     ctx.lineCap = "round";
     ctx.stroke();
   }
@@ -186,13 +237,17 @@ function drawTrail(ctx, stone, alpha) {
   ctx.restore();
 }
 
-export function drawStone(ctx, stone, highlighted) {
+export function drawStone(ctx, stone, highlighted, time = 0) {
   const team = TEAMS[stone.team];
   ctx.save();
   ctx.translate(stone.x, stone.y);
-  ctx.fillStyle = "rgba(20,50,80,0.28)";
+  ctx.fillStyle = "rgba(15,42,70,0.34)";
   ctx.beginPath();
-  ctx.ellipse(3, 6, STONE_RADIUS + 2, STONE_RADIUS - 3, 0, 0, Math.PI * 2);
+  ctx.ellipse(4, 7, STONE_RADIUS + 3, STONE_RADIUS - 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(15,42,70,0.18)";
+  ctx.beginPath();
+  ctx.ellipse(7, 10, STONE_RADIUS + 6, STONE_RADIUS - 1, 0, 0, Math.PI * 2);
   ctx.fill();
   const granite = ctx.createRadialGradient(-6, -7, 3, 0, 0, STONE_RADIUS + 2);
   granite.addColorStop(0, "#f1f5f9");
@@ -210,6 +265,23 @@ export function drawStone(ctx, stone, highlighted) {
   ctx.strokeStyle = "rgba(70,95,120,0.65)";
   ctx.lineWidth = 2.4;
   ctx.stroke();
+  // Bevel: lit upper rim, shaded lower rim, one specular glint.
+  ctx.beginPath();
+  ctx.arc(0, 0, STONE_RADIUS - 1.6, Math.PI * 1.05, Math.PI * 1.95);
+  ctx.strokeStyle = "rgba(255,255,255,0.75)";
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, STONE_RADIUS - 1.6, Math.PI * 0.1, Math.PI * 0.9);
+  ctx.strokeStyle = "rgba(35,55,80,0.45)";
+  ctx.stroke();
+  ctx.save();
+  ctx.rotate(-0.6);
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.beginPath();
+  ctx.ellipse(-7, -10, 5.5, 2.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
   // Coloured gooseneck handle, turned by the stone's integrated angle.
   ctx.rotate(stone.angle || 0);
   ctx.strokeStyle = team.color;
@@ -232,7 +304,7 @@ export function drawStone(ctx, stone, highlighted) {
   ctx.restore();
   if (highlighted) {
     ctx.beginPath();
-    ctx.arc(stone.x, stone.y, STONE_RADIUS + 7 + Math.sin(performance.now() / 180) * 2, 0, Math.PI * 2);
+    ctx.arc(stone.x, stone.y, STONE_RADIUS + 7 + Math.sin(time / 180) * 2, 0, Math.PI * 2);
     ctx.strokeStyle = "rgba(255,209,102,0.95)";
     ctx.lineWidth = 3;
     ctx.stroke();
@@ -247,22 +319,45 @@ function drawAimGuide(ctx, state) {
     aimCache = { key, sim: simulateShot(state.stones, aim.angle, aim.power, aim.spin) };
   }
   const sim = aimCache.sim;
+  const ink = TEAMS[state.turn].dark;
   ctx.save();
   ctx.setLineDash([2, 11]);
   ctx.lineCap = "round";
   ctx.beginPath();
   const shown = sim.path.slice(0, Math.max(4, Math.floor(sim.path.length * [1, 0.72, 0.45][state.difficulty ?? 1])));
   shown.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-  ctx.strokeStyle = "rgba(11,110,93,0.80)";
+  ctx.strokeStyle = ink;
+  ctx.globalAlpha = 0.85;
   ctx.lineWidth = 4;
   ctx.stroke();
+  ctx.globalAlpha = 1;
   ctx.setLineDash([]);
   if ((state.difficulty ?? 1) === 0) {
     ctx.beginPath();
     ctx.arc(sim.end.x, sim.end.y, STONE_RADIUS, 0, Math.PI * 2);
-    ctx.strokeStyle = sim.live ? "rgba(11,110,93,0.8)" : "rgba(214,69,65,0.85)";
+    ctx.strokeStyle = sim.live ? ink : "rgba(214,69,65,0.85)";
     ctx.lineWidth = 2.5;
     ctx.stroke();
+  }
+  // Name the curve: the dotted line is the predicted curl path, and the
+  // arrow shows which way rotation will bend the stone.
+  const mid = shown[Math.floor(shown.length * 0.45)] || shown[shown.length - 1];
+  if (mid) {
+    const label = aim.spin > 0 ? "curl path — stone bends \u2193" : "curl path — stone bends \u2191";
+    ctx.font = "700 13px 'Segoe UI', sans-serif";
+    const w = ctx.measureText(label).width + 22;
+    const lx = Math.max(SHEET.x + 8, Math.min(mid.x - w / 2, SHEET.x + SHEET.width - w - 8));
+    const ly = mid.y + (aim.spin > 0 ? -44 : 22);
+    roundRect(ctx, lx, ly, w, 24, 12);
+    ctx.fillStyle = "rgba(5,20,36,0.82)";
+    ctx.fill();
+    ctx.strokeStyle = TEAMS[state.turn].color;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = "#e8f7ff";
+    ctx.textAlign = "center";
+    ctx.fillText(label, lx + w / 2, ly + 16);
+    ctx.textAlign = "left";
   }
   ctx.restore();
 }
@@ -369,34 +464,46 @@ function drawSidePanel(ctx, state) {
   ctx.fillStyle = "#e8f7ff";
   ctx.font = "800 17px 'Segoe UI', sans-serif";
   ctx.fillText("CALL", x + 16, y + 32);
+  ctx.fillStyle = "#9fd8ef";
+  ctx.font = "700 12px 'Segoe UI', sans-serif";
+  ctx.fillText((state.mode ?? "ai") === "2p" ? "2P hotseat" : "vs AI", x + 64, y + 32);
+  ctx.fillStyle = "#e8f7ff";
   ctx.font = "600 14px 'Segoe UI', sans-serif";
-  wrapText(state.message, 19).slice(0, 6).forEach((line, i) => {
+  wrapText(state.message, 19).slice(0, 5).forEach((line, i) => {
     ctx.fillText(line, x + 16, y + 58 + i * 20);
   });
-  if (state.phase === "aim" && state.turn === 0) {
+  if (state.phase === "aim" && isHumanControlled(state.mode ?? "ai", state.turn)) {
     const weight = Math.round((state.aim.power - POWER_MIN) / (POWER_MAX - POWER_MIN) * 100);
+    ctx.fillStyle = TEAMS[state.turn].color;
+    ctx.font = "800 13px 'Segoe UI', sans-serif";
+    ctx.fillText((state.mode ?? "ai") === "2p"
+      ? `${TEAMS[state.turn].name} · Player ${state.turn + 1}`
+      : "You to play", x + 16, y + 142);
     ctx.fillStyle = "#9fd8ef";
     ctx.font = "700 12px 'Segoe UI', sans-serif";
-    ctx.fillText("WEIGHT", x + 16, y + 182);
-    roundRect(ctx, x + 16, y + 190, 136, 14, 7);
+    ctx.fillText("WEIGHT", x + 16, y + 160);
+    roundRect(ctx, x + 16, y + 168, 136, 14, 7);
     ctx.fillStyle = "rgba(120,170,200,0.3)";
     ctx.fill();
-    roundRect(ctx, x + 16, y + 190, Math.max(8, 136 * weight / 100), 14, 7);
+    roundRect(ctx, x + 16, y + 168, Math.max(8, 136 * weight / 100), 14, 7);
     ctx.fillStyle = weight > 78 ? "#f2604c" : weight > 48 ? "#ffd166" : "#19c2a6";
     ctx.fill();
     ctx.fillStyle = "#e8f7ff";
     ctx.font = "700 15px 'Segoe UI', sans-serif";
-    ctx.fillText(`${weightLabel(state.aim.power)} · ${weight}%`, x + 16, y + 226);
+    ctx.fillText(`${weightLabel(state.aim.power)} · ${weight}%`, x + 16, y + 204);
     ctx.fillStyle = "#9fd8ef";
-    ctx.font = "600 12px 'Segoe UI', sans-serif";
-    ["Mouse aim, wheel weight", "A/D turn · click deliver", "Sweep: farther, straighter"].forEach((line, i) => {
-      ctx.fillText(line, x + 16, y + 248 + i * 16);
+    ctx.font = "600 11px 'Segoe UI', sans-serif";
+    ["Mouse aim · wheel weight", "Dotted line = curl path", "A/D spin · click deliver",
+     "Hold SPACE / SWEEP: farther", "& straighter · ? = help"].forEach((line, i) => {
+      ctx.fillText(line, x + 16, y + 222 + i * 14);
     });
   }
   if (state.phase === "sliding") {
     ctx.fillStyle = state.sweeping ? "#19c2a6" : "#9fd8ef";
     ctx.font = "800 17px 'Segoe UI', sans-serif";
-    ctx.fillText(state.sweeping ? "SWEEPING!" : "Hold SPACE", x + 16, y + 210);
+    const humanBrush = state.running
+      && isHumanControlled(state.mode ?? "ai", state.running.team);
+    ctx.fillText(state.sweeping ? "SWEEPING!" : humanBrush ? "Hold SPACE!" : "EMBER brushes…", x + 16, y + 210);
     ctx.font = "600 13px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#cfeeff";
     ctx.fillText("brush: farther,", x + 16, y + 234);
@@ -404,7 +511,7 @@ function drawSidePanel(ctx, state) {
     ctx.fillText("Release: it curls.", x + 16, y + 274);
   }
   // Club scoreboard: one column per end, totals at the right.
-  const sy = 566;
+  const sy = 572;
   ctx.fillStyle = "#9fd8ef";
   ctx.font = "700 12px 'Segoe UI', sans-serif";
   ctx.fillText("SCORECARD", x + 16, sy);
@@ -418,7 +525,7 @@ function drawSidePanel(ctx, state) {
   ctx.fillStyle = "#7fb6cf";
   ctx.fillText("T", gx + 34 + ENDS_IN_MATCH * colW, sy + 18);
   TEAMS.forEach((team, i) => {
-    const ry = sy + 38 + i * 20;
+    const ry = sy + 36 + i * 19;
     ctx.fillStyle = team.color;
     ctx.beginPath();
     ctx.arc(gx + 6, ry - 4, 6, 0, Math.PI * 2);
@@ -436,14 +543,18 @@ function drawSidePanel(ctx, state) {
   });
   // Clickable controls.
   const labels = {
+    help: "?",
     turn: state.aim.spin > 0 ? "Turn: in-turn ↻" : "Turn: out-turn ↺",
-    difficulty: `Level: ${["Rookie", "Club", "Pro"][state.difficulty ?? 1]}`,
+    mode: `Mode: ${modeLabel(state.mode ?? "ai")}`,
+    difficulty: (state.mode ?? "ai") === "2p"
+      ? "Level: — (2P)"
+      : `Level: ${["Rookie", "Club", "Pro"][state.difficulty ?? 1]}`,
     mute: state.muted ? "Unmute" : "Mute",
-    restart: state.confirmRestartUntil > performance.now() ? "Sure?" : "Restart",
+    restart: state.confirmRestartUntil > (state.now ?? 0) ? "Sure?" : "Restart",
     sweep: state.sweeping ? "SWEEPING!" : "Hold: SWEEP",
   };
   for (const box of BUTTONS) {
-    drawButton(ctx, box, labels[box.id], box.id === "sweep" && state.sweeping);
+    drawButton(ctx, box, labels[box.id], (box.id === "sweep" && state.sweeping) || (box.id === "help" && state.showHelp));
   }
 }
 
@@ -512,6 +623,122 @@ function drawHouseInset(ctx, state) {
   ctx.textAlign = "left";
 }
 
+
+// The brush, working in front of the running stone. While sweeping it
+// oscillates hard across the line and throws ice spray; parked to the side
+// (faded) when nobody is brushing, so the difference is unmistakable.
+// Spray is a pure function of `time` — screenshot renders stay deterministic.
+function drawBrush(ctx, state, time) {
+  const stone = state.running;
+  if (!stone || speedOf(stone) <= 20) return;
+  const speed = speedOf(stone);
+  const dx = stone.vx / speed;
+  const dy = stone.vy / speed;
+  const sweeping = state.sweeping;
+  const sway = sweeping ? Math.sin(time / 48) * 19 : 0;
+  const side = sweeping ? 0 : 40;
+  const cx = stone.x + dx * 42 - dy * (sway + side);
+  const cy = stone.y + dy * 42 + dx * (sway + side);
+  const team = TEAMS[stone.team];
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.atan2(dy, dx));
+  ctx.globalAlpha = sweeping ? 1 : 0.5;
+  // Cast shadow of head and handle.
+  ctx.fillStyle = "rgba(15,42,70,0.30)";
+  ctx.beginPath();
+  ctx.ellipse(5, 8, 15, 30, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Handle angling back over the stone, grip at the far end.
+  ctx.strokeStyle = "#8a5a33";
+  ctx.lineWidth = 7;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-64, -58);
+  ctx.stroke();
+  ctx.strokeStyle = "#5d3c20";
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.moveTo(-52, -47);
+  ctx.lineTo(-64, -58);
+  ctx.stroke();
+  // Brush head: team pad across the line, bristle stripes on its face.
+  roundRect(ctx, -10, -28, 20, 56, 6);
+  ctx.fillStyle = sweeping ? team.color : "#c9a86a";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(20,40,60,0.65)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.75)";
+  ctx.lineWidth = 2.4;
+  for (let y = -21; y <= 21; y += 7) {
+    ctx.beginPath();
+    ctx.moveTo(-6, y);
+    ctx.lineTo(6, y);
+    ctx.stroke();
+  }
+  if (sweeping) {
+    // Ice spray kicked up behind and beside the head.
+    for (let i = 0; i < 38; i++) {
+      const back = 12 + ((i * 29 + Math.floor(time / 13) * 11) % 64);
+      const lat = Math.sin(i * 2.39 + Math.floor(time / 40)) * 38;
+      const r = 1.8 + ((i * 17) % 10) / 4;
+      ctx.globalAlpha = Math.max(0.18, 0.95 - back / 85);
+      ctx.fillStyle = "rgba(70,130,175,0.55)";
+      ctx.beginPath();
+      ctx.arc(-back + 1.6, lat + 2, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(-back, lat, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 0.8;
+    ctx.strokeStyle = "rgba(90,150,195,0.8)";
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i < 6; i++) {
+      const lat = -26 + i * 10.5;
+      const back = 16 + ((i * 23 + Math.floor(time / 16) * 9) % 34);
+      ctx.beginPath();
+      ctx.moveTo(-back, lat);
+      ctx.lineTo(-back - 13, lat + (i % 2 ? 3 : -3));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // Oscillation chevrons at both ends of the stroke.
+    ctx.fillStyle = team.dark;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0, dir * 48);
+      ctx.lineTo(-10, dir * 36);
+      ctx.lineTo(10, dir * 36);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+  if (sweeping) {
+    // Name it on the ice, so a still frame reads as sweeping too.
+    ctx.save();
+    ctx.font = "800 13px 'Segoe UI', sans-serif";
+    const label = "SWEEPING!";
+    const w = ctx.measureText(label).width + 22;
+    const lx = Math.max(SHEET.x + 6, Math.min(cx - w / 2, SHEET.x + SHEET.width - w - 6));
+    const ly = Math.max(SHEET.y + 6, cy - 78);
+    roundRect(ctx, lx, ly, w, 24, 12);
+    ctx.fillStyle = "rgba(5,20,36,0.85)";
+    ctx.fill();
+    ctx.strokeStyle = team.color;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.fillText(label, lx + w / 2, ly + 16);
+    ctx.restore();
+  }
+}
+
 function drawParticles(ctx, state) {
   for (const p of state.particles || []) {
     ctx.save();
@@ -530,7 +757,64 @@ function drawParticles(ctx, state) {
   }
 }
 
+
+// How-to overlay: shown on the first screen and via the ? button / H key.
+// Screenshot scenes keep it closed, so the sheet stays clean there.
+function drawHelp(ctx, state) {
+  if (!state.showHelp) return;
+  ctx.save();
+  ctx.fillStyle = "rgba(3,12,22,0.62)";
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  const x = 238, y = 104, w = 724, h = 512;
+  roundRect(ctx, x, y, w, h, 22);
+  const panel = ctx.createLinearGradient(x, y, x, y + h);
+  panel.addColorStop(0, "rgba(10,38,60,0.97)");
+  panel.addColorStop(1, "rgba(5,20,36,0.97)");
+  ctx.fillStyle = panel;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(120,210,240,0.65)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "800 29px 'Segoe UI', sans-serif";
+  ctx.fillText("How to play — Aurora Sheet", x + 34, y + 52);
+  ctx.fillStyle = "#9fd8ef";
+  ctx.font = "600 15px 'Segoe UI', sans-serif";
+  ctx.fillText("4 ends · 8 stones each · closest to the button scores", x + 34, y + 80);
+  const rows = [
+    ["Aim", "mouse sets the line · wheel or \u2191\u2193 sets the weight"],
+    ["Curl path", "the dotted line predicts the bend — A / D flips the spin"],
+    ["Deliver", "click or Space (touch: drag to aim, double-tap)"],
+    ["Sweep!", "HOLD Space or the Hold: SWEEP button while it slides"],
+    ["", "brushing carries the stone farther and holds it straighter;"],
+    ["", "release the brush and it bites and curls. Timing is the skill."],
+    ["Scoring", "only the closest side scores, one per stone beating theirs"],
+    ["Rules", "hammer throws last · short of the hog line is removed ·"],
+    ["", "early guards are protected (free guard zone) · tie = extra end"],
+    ["Mode", "Mode button: vs the EMBER AI, or 2P hotseat (Player 2 = EMBER,"],
+    ["", "same controls — pass the mouse each stone)"],
+    ["Keys", "1/2/3 difficulty (vs AI) · M mute · R restart (twice) · ? help"],
+  ];
+  rows.forEach(([key, text], i) => {
+    const ry = y + 122 + i * 29;
+    if (key) {
+      ctx.fillStyle = "#19c2a6";
+      ctx.font = "800 16px 'Segoe UI', sans-serif";
+      ctx.fillText(key, x + 34, ry);
+    }
+    ctx.fillStyle = "#e8f7ff";
+    ctx.font = "600 16px 'Segoe UI', sans-serif";
+    ctx.fillText(text, x + 150, ry);
+  });
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "700 15px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("Click anywhere or press Esc to close — good curling!", x + w / 2, y + h - 26);
+  ctx.restore();
+}
+
 export function render(ctx, state, time) {
+  state.now = time;
   drawBackdrop(ctx, time);
   drawSheet(ctx);
   // Only the running stone's trail at full strength; the last stone's fades.
@@ -538,10 +822,10 @@ export function render(ctx, state, time) {
     if (stone === state.running) drawTrail(ctx, stone, 1);
     else if (stone.trailFade > 0) drawTrail(ctx, stone, stone.trailFade * 0.5);
   }
-  if (state.phase === "aim" && state.turn === 0) drawAimGuide(ctx, state);
+  if (state.phase === "aim" && isHumanControlled(state.mode ?? "ai", state.turn)) drawAimGuide(ctx, state);
   const result = scoreEnd(state.stones);
   for (const stone of state.stones) {
-    if (stone.live) drawStone(ctx, stone, stone === state.countingStone);
+    if (stone.live) drawStone(ctx, stone, stone === state.countingStone, time);
   }
   // Number badges on every counting stone.
   result.counting.forEach((entry, i) => {
@@ -558,30 +842,9 @@ export function render(ctx, state, time) {
   });
   if (state.phase === "aim") {
     // Waiting stone at the hack, plain — the gold ring means shot stone only.
-    drawStone(ctx, { team: state.turn, x: HACK.x, y: HACK.y, spin: state.aim.spin, angle: state.aim.spin * 0.7 }, false);
+    drawStone(ctx, { team: state.turn, x: HACK.x, y: HACK.y, spin: state.aim.spin, angle: state.aim.spin * 0.7 }, false, time);
   }
-  if (state.phase === "sliding" && state.running && speedOf(state.running) > 20) {
-    const brushX = state.running.x + 36;
-    ctx.save();
-    ctx.translate(brushX, state.running.y + (state.sweeping ? Math.sin(time / 45) * 14 : 0));
-    ctx.rotate(0.5);
-    ctx.fillStyle = "#8a5a33";
-    roundRect(ctx, -3, -56, 6, 62, 3);
-    ctx.fill();
-    ctx.fillStyle = state.sweeping ? "#ffd166" : "#c9a86a";
-    roundRect(ctx, -19, 2, 38, 14, 4);
-    ctx.fill();
-    if (state.sweeping) {
-      // Ice spray off the brush head.
-      ctx.fillStyle = "rgba(255,255,255,0.85)";
-      for (let i = 0; i < 7; i++) {
-        const px = -16 + ((i * 37 + Math.floor(time / 30)) % 34);
-        const py = 18 + ((i * 23 + Math.floor(time / 24)) % 12);
-        ctx.fillRect(px, py, 2.4, 2.4);
-      }
-    }
-    ctx.restore();
-  }
+  if (state.phase === "sliding") drawBrush(ctx, state, time);
   drawParticles(ctx, state);
   drawHouseInset(ctx, state);
   drawScoreboard(ctx, state);
@@ -601,4 +864,5 @@ export function render(ctx, state, time) {
       740, 674);
     ctx.textAlign = "left";
   }
+  drawHelp(ctx, state);
 }

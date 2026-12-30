@@ -173,3 +173,26 @@ export function simulateShot(stones, angle, power, spin, sweeping = false) {
   }
   return { path, end: { x: shot.x, y: shot.y }, live: shot.live, stones: ghost };
 }
+
+// Free guard zone enforcement, as pure helpers so both modes (and tests)
+// share it: snapshot the opponent's guards before an early delivery, then
+// restore them and remove the delivered stone if a guard was knocked out.
+export function snapshotGuards(stones, throwingTeam) {
+  return stones
+    .filter((s) => s.team !== throwingTeam && inFreeGuardZone(s))
+    .map((s) => ({ stone: s, x: s.x, y: s.y, angle: s.angle }));
+}
+
+export function restoreGuards(snapshot, runningStone) {
+  if (!snapshot || !snapshot.some(({ stone }) => !stone.live)) return false;
+  for (const { stone, x, y, angle } of snapshot) {
+    stone.x = x;
+    stone.y = y;
+    stone.angle = angle;
+    stone.vx = 0;
+    stone.vy = 0;
+    stone.live = true;
+  }
+  if (runningStone) runningStone.live = false;
+  return true;
+}

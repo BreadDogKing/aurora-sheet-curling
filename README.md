@@ -4,8 +4,9 @@
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 
-A complete curling match under the northern lights: you skip AURORA against the
-EMBER AI over 4 ends, 8 stones each. Stones slide, curl and collide; sweeping carries the stone farther and
+A complete curling match under the northern lights: skip AURORA against the
+EMBER AI, or play two-player hotseat on one mouse — 4 ends, 8 stones each.
+Stones slide, curl and collide; sweeping carries the stone farther and
 holds the line straighter, as on real ice. Hammer, hog line, free guard
 zone, extra end and real curling scoring included.
 
@@ -14,10 +15,20 @@ zone, extra end and real curling scoring included.
 Open `game/index.html` in a desktop browser (no network needed), or serve the
 folder: `python3 -m http.server -d game 8080`.
 
-- Mouse: aim line · Wheel / ↑ ↓: weight · A / D: in-turn / out-turn
-- Click or Space: deliver · Hold Space while sliding: sweep
-- R: restart (press twice to confirm) · 1/2/3: level · M: mute
-- On-screen buttons for turn, level, mute, restart and sweeping
+A how-to panel opens on the first screen (click / Esc closes it, **?** or
+**H** reopens it).
+
+- Mouse: aim line · Wheel / ↑ ↓: weight · A / D: in-turn / out-turn spin
+- The dotted line is the **curl path** — it predicts which way the stone bends
+- Click or Space: deliver
+- **Hold Space, the Hold: SWEEP button, or the sheet** (mouse or touch)
+  while the stone slides to sweep: the brush oscillates in front of the
+  stone throwing ice spray, and brushing carries it farther and holds it
+  straighter — release and it bites and curls. Timing the brush is the skill.
+- **Mode** button (or P): vs AI, or **2P hotseat** — Player 1 is AURORA,
+  Player 2 is EMBER, same controls, pass the mouse each stone
+- R: restart (press twice to confirm) · 1/2/3: difficulty vs AI · M: mute
+- On-screen buttons for help, turn, mode, level, mute, restart and sweeping
 
 ## Run the entry program
 
@@ -45,8 +56,9 @@ byte for byte into `out/screenshots/`.
   the aim guide and live stone agree.
 - **The EMBER skip** — reads the house each stone and calls draw, guard or
   take-out, searching angle/weight/turn by simulating deliveries
-  (coarse-to-fine, so planning never stalls the tab), then releases with
-  human error.
+  (coarse-to-fine, chunked across animation frames during its thinking
+  pause so the tab never stalls), then releases with human error. It
+  sweeps its own stones when they look like stopping short.
 - **Difficulty (keys 1/2/3)** — Rookie / Club / Pro scale the skip's release
   error and how much of the predicted line the aim guide shows.
 - **Touch** — drag to aim and set weight, double-tap to deliver, hold to
@@ -57,7 +69,11 @@ byte for byte into `out/screenshots/`.
 ## Code
 
 `game/src/` splits cleanly: `config.js` (rink geometry and tuning),
-`physics.js` (sliding, curl, collisions, scoring), `ai.js` (the skip),
-`render.js` (aurora-lit canvas drawing, club scoreboard, house inset),
-`audio.js` (WebAudio synthesis, no assets), `scenes.js` (truthful screenshot
+`physics.js` (sliding, curl, collisions, scoring, free-guard-zone),
+`match.js` (hammer/score/extra-end rules shared by vs-AI and 2P),
+`ai.js` (the skip, frame-chunked planner), `render.js` (aurora-lit canvas
+drawing with pseudo-3D depth — bevelled stones, ice sheen, rink boards —
+brush and spray, club scoreboard, house inset, help overlay), `audio.js`
+(WebAudio synthesis, no assets), `scenes.js` (truthful screenshot
 positions), `main.js` (match state and input). No dependencies, no network.
+Headless checks: `node tests/sim.test.mjs`.

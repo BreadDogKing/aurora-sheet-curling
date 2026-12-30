@@ -70,22 +70,27 @@ function positionValue(stones) {
 }
 
 // Search angle/power/spin by simulation, then add a skip's imperfect release.
-export function planDelivery(state, random, errorScale = 1) {
-  const call = chooseCall(state);
-  const baseValue = positionValue(state.stones);
+//
+// The search is a generator that yields after every simulated candidate, so
+// the caller can chunk it across animation frames (createPlanner) instead of
+// stalling the main thread in one ~0.2s block while the skip "thinks".
+// Chunked and synchronous runs evaluate the identical candidate order, so
+// they return the identical plan for the same random source.
+function* searchCandidates(state, call, baseValue) {
   let best = null;
-  // Coarse-to-fine search: a full grid froze the tab for ~1.6s; two passes
-  // (coarse sweep, then refine around the winner) land in ~0.2s.
+  // Coarse-to-fine: a full grid froze the tab for ~1.6s; two passes (coarse
+  // sweep, then refine around the winner) land the same quality far cheaper.
   const passes = [
-    { angles: range(-7, 7, 1.75), powers: range(POWER_MIN + 40, POWER_MAX, 22) },
+    { angles: range(-7, 7, 1.75), powers: range(POWER_MIN + 40, POWER_MAX, 22), spins: [-1, 1] },
     null, // filled from the coarse winner below
   ];
   for (const pass of passes) {
     const grid = pass ?? {
       angles: range(best.angleDeg - 1.75, best.angleDeg + 1.75, 0.44),
       powers: range(best.power - 22, best.power + 22, 5.5),
+      spins: [best.spin],
     };
-    for (const spin of pass ? [-1, 1] : [best.spin]) {
+    for (const spin of grid.spins) {
       for (const angleDeg of grid.angles) {
         for (const power of grid.powers) {
           const angle = angleDeg * Math.PI / 180;
@@ -104,17 +109,53 @@ export function planDelivery(state, random, errorScale = 1) {
               - Math.max(0, positionValue(sim.stones) - baseValue) * 0.25;
           }
           if (!best || cost < best.cost) best = { angle, angleDeg, power, spin, cost };
+          yield best;
         }
       }
     }
   }
-  const wobble = () => (random() + random() + random() - 1.5) / 1.5;
-  return {
+  return best;
+}
+
+// A frame-chunkable planner: step(budgetMs) advances the search for at most
+// roughly that long (always at least one candidate, so it cannot livelock),
+// step(Infinity) finishes it. `evaluated` counts candidates tried so far.
+export function createPlanner(state, random, errorScale = 1) {
+  const call = chooseCall(state);
+  const search = searchCandidates(state, call, positionValue(state.stones));
+  const planner = {
+    done: false,
+    evaluated: 0,
+    plan: null,
     label: call.label,
-    angle: best.angle + wobble() * 0.009 * errorScale,
-    power: best.power * (1 + wobble() * 0.03 * errorScale),
-    spin: best.spin,
+    step(budgetMs = 4) {
+      if (planner.done) return planner;
+      const deadline = Date.now() + budgetMs;
+      let result;
+      do {
+        result = search.next();
+        if (!result.done) planner.evaluated += 1;
+      } while (!result.done && Date.now() < deadline);
+      if (result.done) {
+        const best = result.value;
+        const wobble = () => (random() + random() + random() - 1.5) / 1.5;
+        planner.plan = {
+          label: call.label,
+          angle: best.angle + wobble() * 0.009 * errorScale,
+          power: best.power * (1 + wobble() * 0.03 * errorScale),
+          spin: best.spin,
+        };
+        planner.done = true;
+      }
+      return planner;
+    },
   };
+  return planner;
+}
+
+// Synchronous convenience wrapper (tests, tooling): same plan, one call.
+export function planDelivery(state, random, errorScale = 1) {
+  return createPlanner(state, random, errorScale).step(Infinity).plan;
 }
 
 export function endSummary(stones) {
