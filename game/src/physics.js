@@ -1,5 +1,5 @@
 // Stone physics: sliding, curl, sweeping and collisions on the sheet.
-import { BACK_LINE_X, CURL_ACCEL, HACK, HOG_LINE_X, HOUSE, ICE_FRICTION, RESTITUTION, SHEET, STONE_RADIUS, SWEEP_CURL_MULT, SWEEP_FRICTION_CUT } from "./config.js";
+import { BACK_LINE_X, CURL_ACCEL, HACK, HOG_LINE_X, HOUSE, ICE_FRICTION, RESTITUTION, SHEET, STONE_RADIUS, SWEEP_CURL_MULT, SWEEP_FRICTION_CUT, SWEEP_SIDE_ACCEL } from "./config.js";
 
 export function makeStone(team, x, y) {
   return {
@@ -20,16 +20,16 @@ const FIXED_DT = 1 / 120;
 
 // Advance physics in fixed 120 Hz substeps whatever the caller's dt, so the
 // live game (60/120 Hz display) and simulateShot (30 Hz) agree on the line.
-export function stepStones(stones, dt, sweeping, runningStone) {
+export function stepStones(stones, dt, sweeping, runningStone, sweepSide = 0) {
   let remaining = dt;
   while (remaining > 1e-9) {
     const h = Math.min(FIXED_DT, remaining);
-    stepOnce(stones, h, sweeping, runningStone);
+    stepOnce(stones, h, sweeping, runningStone, sweepSide);
     remaining -= h;
   }
 }
 
-function stepOnce(stones, dt, sweeping, runningStone) {
+function stepOnce(stones, dt, sweeping, runningStone, sweepSide = 0) {
   for (const stone of stones) {
     if (!stone.live) continue;
     const speed = speedOf(stone);
@@ -45,6 +45,9 @@ function stepOnce(stones, dt, sweeping, runningStone) {
       * Math.min(1.6, 90 / Math.max(speed, 40));
     stone.vx += (-uy * curl - ux * friction) * dt;
     stone.vy += (ux * curl - uy * friction) * dt;
+    // Directional sweeping: brush left/right of the path and the stone
+    // drifts toward the brushed side; centre sweeping only carries/straightens.
+    if (brushed && sweepSide) stone.vy += sweepSide * SWEEP_SIDE_ACCEL * dt;
     if (speedOf(stone) < 3 || (stone.vx * ux + stone.vy * uy) <= 0) {
       stone.vx = 0;
       stone.vy = 0;
@@ -157,7 +160,7 @@ export function scoreEnd(stones) {
 
 // Simulate a delivery off-screen so the AI (and the aim guide) can judge weight.
 // `sweeping` models brushing the whole way: farther and straighter.
-export function simulateShot(stones, angle, power, spin, sweeping = false) {
+export function simulateShot(stones, angle, power, spin, sweeping = false, sweepSide = 0) {
   const ghost = stones.filter((s) => s.live).map((s) => ({ ...s, trail: null }));
   const shot = makeStone(-1, HACK.x, HACK.y);
   shot.vx = Math.cos(angle) * power;
@@ -167,7 +170,7 @@ export function simulateShot(stones, angle, power, spin, sweeping = false) {
   ghost.push(shot);
   const path = [];
   for (let t = 0; t < 14; t += 1 / 30) {
-    stepStones(ghost, 1 / 30, sweeping, shot);
+    stepStones(ghost, 1 / 30, sweeping, shot, sweepSide);
     if (t % 0.12 < 1 / 30) path.push({ x: shot.x, y: shot.y });
     if (!anyMoving(ghost)) break;
   }

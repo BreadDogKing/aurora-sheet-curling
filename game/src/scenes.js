@@ -7,7 +7,8 @@ function baseState() {
   return {
     phase: "aim", stones: [], thrown: 0, turn: 0, hammer: 1, end: 1,
     score: [0, 0], endScores: [], aim: { angle: 0, power: 296, spin: 1 },
-    running: null, sweeping: false, message: "", banner: null,
+    running: null, sweeping: false, sweepSide: 0, deliverT: 99,
+    camera: { x: 640, overview: false }, message: "", banner: null,
     countingStone: null, aiTimer: 0, difficulty: 1, breakTimer: 0,
     extraEnd: false, particles: [], confirmRestartUntil: 0,
     mode: "ai", showHelp: false, muted: false,
@@ -54,6 +55,7 @@ export function buildScene(name) {
     // In-turn draw that curls around the EMBER guard at (705,385) to the button.
     state.aim = { angle: -0.09, power: 296, spin: 1 };
     state.message = "End 3, hammer yours. Curl around the guard to lie two.";
+    state.camera = { x: 500, overview: false }; // deliverer + curl path in frame
     return finish(state);
   }
   if (name === "end") {
@@ -78,6 +80,7 @@ export function buildScene(name) {
       hint: "One end to play — click or Space to continue",
     };
     state.message = "End 3 settled. Hammer passes to EMBER.";
+    state.camera = { x: 570, overview: true }; // full-sheet overview proof
     return finish(state);
   }
   if (name === "final") {
@@ -103,18 +106,19 @@ export function buildScene(name) {
       hint: "Press R or click to play another match",
     };
     state.message = "Match complete. EMBER's last draw came up one short.";
+    state.camera = { x: 800, overview: false };
     return finish(state);
   }
   // cover: AURORA's 10th stone of the end running, brush down, holding the
   // line straighter toward the house.
   const state = endThreePosition();
-  const runner = makeStone(0, 628, 350);
+  const runner = makeStone(0, 745, 352);
   runner.vx = 212;
   runner.vy = -16;
   runner.spin = 1;
   runner.angle = 2.4;
   runner.trail = Array.from({ length: 56 }, (_, i) => ({
-    x: 168 + i * 8.3,
+    x: 168 + i * 10.4,
     y: 378 - i * 0.52 - Math.sin(i / 8) * 3,
     swept: i > 30,
   }));
@@ -122,6 +126,9 @@ export function buildScene(name) {
   state.running = runner;
   state.phase = "sliding";
   state.sweeping = true;
+  state.sweepSide = 1;
+  state.deliverT = 3;
+  state.camera = { x: 820, overview: false }; // stone, sweepers, house in frame
   state.message = "Sweeping! Brushing holds the line straighter and carries it farther.";
   return finish(state);
 }

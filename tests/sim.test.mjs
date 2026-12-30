@@ -167,4 +167,18 @@ const stones = Array.from({length:14},(_,i)=>makeStone(i%2,820+i*12,320+i*7));
 const t = Date.now();
 planDelivery({stones, thrown:14, hammer:1}, Math.random);
 assert.ok(Date.now() - t < 900, "AI planning must not stall the tab");
+// Directional sweeping: brushing a side drifts the stone toward that side,
+// centre sweeping does not; timing matters (late sweep bends less).
+{
+  const centre = simulateShot([], 0, 270, 1, true, 0).end;
+  const left = simulateShot([], 0, 270, 1, true, -1).end;
+  const right = simulateShot([], 0, 270, 1, true, 1).end;
+  assert.ok(left.y < centre.y - 8, `sweep left drifts left ${left.y} vs ${centre.y}`);
+  assert.ok(right.y > centre.y + 8, `sweep right drifts right ${right.y} vs ${centre.y}`);
+  assert.ok(Math.abs(right.y - centre.y) < 90, "side effect stays subtle vs curl");
+}
+// Vertical scenes carry camera state; cover frames stone+sweepers+house.
+assert.equal(buildScene("cover").camera.overview, false);
+assert.ok(buildScene("cover").running.x > 700, "cover stone near house");
+assert.equal(buildScene("end").camera.overview, true, "end scene proves full sheet");
 console.log("all sim checks passed");

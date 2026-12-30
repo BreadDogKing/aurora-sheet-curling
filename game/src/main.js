@@ -6,7 +6,7 @@ import { HACK, HOUSE, POWER_MAX, POWER_MIN, STONES_PER_END, TEAMS } from "./conf
 import { anyMoving, enforceHogLine, makeStone, restoreGuards, scoreEnd, snapshotGuards, speedOf, stepStones } from "./physics.js";
 import { createPlanner, endSummary } from "./ai.js";
 import { firstThrower, isHumanControlled, settleEnd, turnForThrown, turnLabel } from "./match.js";
-import { BUTTONS, render } from "./render.js";
+import { BUTTONS, render, screenAimAngle } from "./render.js";
 import { buildScene } from "./scenes.js";
 import { chime, clack, ensureAudio, isMuted, setRumble, toggleMute } from "./audio.js";
 
@@ -38,6 +38,9 @@ const state = {
   aim: { angle: -0.05, power: 296, spin: 1 },
   running: null,
   sweeping: false,
+  sweepSide: 0,           // -1 brush left of path · 0 centre · 1 brush right
+  camera: { x: 460, overview: false }, // world-x focus; V toggles overview
+  deliverT: 99,           // seconds since release (deliverer slide-out)
   message: "Your stone. Aim for the button, or call a guard.",
   banner: null,
   countingStone: null,
@@ -83,7 +86,9 @@ function resetMatch() {
   state.extraEnd = false;
   state.confirmRestartUntil = 0;
   state.sweeping = false;
+  state.sweepSide = 0;
   state.running = null;
+  state.camera = { x: 460, overview: false };
   resetEnd();
 }
 
@@ -98,6 +103,8 @@ function deliver(angle, power, spin) {
   stone.spin = spin;
   state.stones.push(stone);
   state.running = stone;
+  state.deliverT = 0;
+  state.sweepSide = 0;
   state.phase = "sliding";
   state.aiPlanner = null;
   state.message = humanBrush()
@@ -114,6 +121,7 @@ function finishDelivery() {
   if (state.running) state.running.trailFade = 1;
   state.running = null;
   state.sweeping = false;
+  state.sweepSide = 0;
   setRumble(0, false);
   state.thrown += 1;
   updateCounting();
@@ -198,7 +206,22 @@ function spawnSweepSpray(dt) {
   if (state.particles.length > 320) state.particles.splice(0, state.particles.length - 320);
 }
 
+function updateCamera(dt) {
+  if (state.camera.overview) { state.camera.x = 570; return; }
+  let target = 460; // aim: hack low in frame, sheet running up-screen
+  if (state.phase === "sliding" && state.running) {
+    target = Math.max(430, Math.min(855, state.running.x + 110)); // lookahead to house
+  } else if (state.phase === "endBreak" || state.phase === "matchOver") {
+    target = 800; // settle on the house
+  } else if (state.stones.length) {
+    target = 640; // between stones: guards and house both in reach
+  }
+  state.camera.x += (target - state.camera.x) * Math.min(1, dt * 3.2);
+}
+
 function update(dt) {
+  state.deliverT += dt;
+  updateCamera(dt);
   for (const stone of state.stones) {
     if (stone.trailFade > 0 && stone !== state.running) {
       stone.trailFade = Math.max(0, stone.trailFade - dt * 0.25);
@@ -213,11 +236,12 @@ function update(dt) {
     if (state.mode === "ai" && state.running && state.running.team === 1) {
       const r = state.running;
       const stoppingX = r.x + (r.vx * r.vx) / (2 * 58);
+      state.sweepSide = 0;
       state.sweeping = !r.hitLiveStone && r.x < HOUSE.x - 160
         && stoppingX < HOUSE.x - 110 && speedOf(r) > 60;
     }
     spawnSweepSpray(dt);
-    stepStones(state.stones, dt, state.sweeping, state.running);
+    stepStones(state.stones, dt, state.sweeping, state.running, state.sweepSide);
     let loudest = 0;
     for (const s of state.stones) {
       if (s.clack) {
@@ -289,6 +313,10 @@ function buttonAt(p) {
 function pressButton(id) {
   ensureAudio();
   if (id === "help") state.showHelp = !state.showHelp;
+  if (id === "view") {
+    state.camera.overview = !state.camera.overview;
+    state.message = state.camera.overview ? "Overview: whole sheet." : "Camera follows the stone.";
+  }
   if (id === "turn") state.aim.spin = -state.aim.spin;
   if (id === "mode") toggleMode();
   if (id === "difficulty") {
@@ -310,8 +338,7 @@ function pressButton(id) {
 canvas.addEventListener("mousemove", (event) => {
   if (state.showHelp || state.phase !== "aim" || !humanTurn()) return;
   const p = canvasPoint(event);
-  const angle = Math.atan2(p.y - HACK.y, Math.max(60, p.x - HACK.x));
-  state.aim.angle = Math.max(-0.16, Math.min(0.16, angle));
+  state.aim.angle = Math.max(-0.16, Math.min(0.16, screenAimAngle(state, p)));
 });
 canvas.addEventListener("wheel", (event) => {
   event.preventDefault();
@@ -322,13 +349,15 @@ canvas.addEventListener("mousedown", (event) => {
   if (state.showHelp) return;
   const box = buttonAt(canvasPoint(event));
   // Hold the SWEEP button — or anywhere on the sheet — to brush.
-  if (state.phase === "sliding" && humanBrush() && (!box || box.id === "sweep")) {
+  if (state.phase === "sliding" && humanBrush()
+      && (!box || ["sweep", "sweepL", "sweepR"].includes(box.id))) {
     state.sweeping = true;
+    state.sweepSide = box?.id === "sweepL" ? -1 : box?.id === "sweepR" ? 1 : 0;
     ensureAudio();
   }
 });
 window.addEventListener("mouseup", () => {
-  if (humanBrush()) state.sweeping = false;
+  if (humanBrush()) { state.sweeping = false; state.sweepSide = 0; }
 });
 canvas.addEventListener("click", (event) => {
   ensureAudio();
@@ -340,7 +369,7 @@ canvas.addEventListener("click", (event) => {
   }
   const box = buttonAt(canvasPoint(event));
   if (box) {
-    if (box.id !== "sweep") pressButton(box.id);
+    if (!["sweep", "sweepL", "sweepR"].includes(box.id)) pressButton(box.id);
     return;
   }
   if (state.phase === "matchOver") return resetMatch();
@@ -362,6 +391,12 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "KeyR") requestRestart();
   if (event.code === "KeyM") pressButton("mute");
   if (event.code === "KeyP") pressButton("mode");
+  if (event.code === "KeyV") pressButton("view");
+  if ((event.code === "KeyQ" || event.code === "KeyE")
+      && state.phase === "sliding" && humanBrush()) {
+    state.sweeping = true;
+    state.sweepSide = event.code === "KeyQ" ? -1 : 1;
+  }
   if (event.code === "Digit1") state.difficulty = 0;
   if (event.code === "Digit2") state.difficulty = 1;
   if (event.code === "Digit3") state.difficulty = 2;
@@ -380,10 +415,14 @@ window.addEventListener("keydown", (event) => {
   }
 });
 window.addEventListener("keyup", (event) => {
-  if (event.code === "Space" && humanBrush()) state.sweeping = false;
+  if (!humanBrush()) return;
+  if (event.code === "Space") state.sweeping = false;
+  if (event.code === "KeyQ" && state.sweepSide === -1) { state.sweeping = false; state.sweepSide = 0; }
+  if (event.code === "KeyE" && state.sweepSide === 1) { state.sweeping = false; state.sweepSide = 0; }
 });
 window.addEventListener("blur", () => {
   state.sweeping = false;
+  state.sweepSide = 0;
   setRumble(0, false);
 });
 document.addEventListener("visibilitychange", () => {
@@ -405,7 +444,10 @@ canvas.addEventListener("touchstart", (event) => {
   const p = canvasPoint(event.touches[0]);
   const box = buttonAt(p);
   const now = performance.now();
-  if (box && box.id === "sweep" && state.phase === "sliding" && humanBrush()) state.sweeping = true;
+  if (box && ["sweep", "sweepL", "sweepR"].includes(box.id) && state.phase === "sliding" && humanBrush()) {
+    state.sweeping = true;
+    state.sweepSide = box.id === "sweepL" ? -1 : box.id === "sweepR" ? 1 : 0;
+  }
   else if (box) pressButton(box.id);
   else if (state.phase === "sliding" && humanBrush()) state.sweeping = true;
   else if (state.phase === "matchOver") resetMatch();
@@ -419,11 +461,11 @@ canvas.addEventListener("touchstart", (event) => {
 canvas.addEventListener("touchmove", (event) => {
   if (state.showHelp || state.phase !== "aim" || !humanTurn() || !event.touches.length) return;
   const p = canvasPoint(event.touches[0]);
-  state.aim.angle = Math.max(-0.16, Math.min(0.16, Math.atan2(p.y - HACK.y, Math.max(60, p.x - HACK.x))));
-  state.aim.power = Math.max(POWER_MIN, Math.min(POWER_MAX, POWER_MIN + (p.x - HACK.x) / 2.6));
+  state.aim.angle = Math.max(-0.16, Math.min(0.16, screenAimAngle(state, p)));
+  state.aim.power = Math.max(POWER_MIN, Math.min(POWER_MAX, POWER_MIN + (640 - p.y) / 1.6));
   event.preventDefault();
 }, { passive: false });
-canvas.addEventListener("touchend", () => { if (humanBrush()) state.sweeping = false; });
+canvas.addEventListener("touchend", () => { if (humanBrush()) { state.sweeping = false; state.sweepSide = 0; } });
 
 if (params.get("scene")) Object.assign(state, buildScene(params.get("scene")));
 else resetMatch();

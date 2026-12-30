@@ -16,6 +16,9 @@ export const CURL_ACCEL = 20;            // lateral px/s^2 from rotation
 // straighter line (less curl). Stop sweeping and it bites and bends.
 export const SWEEP_CURL_MULT = 0.35;
 export const SWEEP_FRICTION_CUT = 0.72;
+// Directional sweeping: brushing one side of the path melts that side more,
+// so the stone drifts gently toward the brushed side (small vs curl).
+export const SWEEP_SIDE_ACCEL = 7; // lateral px/s^2 toward swept side
 export const RESTITUTION = 0.92;         // stone-on-stone bounce
 export const POWER_MIN = 165;            // stops short of the hog line
 export const POWER_MAX = 430;            // peel weight, through the house

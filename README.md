@@ -4,8 +4,12 @@
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 
-A complete curling match under the northern lights: skip AURORA against the
-EMBER AI, or play two-player hotseat on one mouse — 4 ends, 8 stones each.
+A complete curling match under the northern lights on a **vertical sheet**
+(house at the top, hack below): skip AURORA against the EMBER AI, or play
+two-player hotseat on one mouse — 4 ends, 8 stones each. Little curlers
+deliver, sweep and skip; the **camera follows the stone** up the sheet while
+a house inset and the scoreboard stay on screen (V toggles full-sheet
+overview).
 Stones slide, curl and collide; sweeping carries the stone farther and
 holds the line straighter, as on real ice. Hammer, hog line, free guard
 zone, extra end and real curling scoring included.
@@ -21,10 +25,14 @@ A how-to panel opens on the first screen (click / Esc closes it, **?** or
 - Mouse: aim line · Wheel / ↑ ↓: weight · A / D: in-turn / out-turn spin
 - The dotted line is the **curl path** — it predicts which way the stone bends
 - Click or Space: deliver
-- **Hold Space, the Hold: SWEEP button, or the sheet** (mouse or touch)
-  while the stone slides to sweep: the brush oscillates in front of the
-  stone throwing ice spray, and brushing carries it farther and holds it
-  straighter — release and it bites and curls. Timing the brush is the skill.
+- **Hold Space, the SWEEP button, or the sheet** (mouse or touch) while
+  the stone slides: two sweepers run alongside, brushes oscillating in
+  front of the stone throwing ice spray. Brushing carries it farther and
+  holds it straighter — release and it bites and curls. **Q / E** (or the
+  SWEEP LEFT / RIGHT buttons) brush one side of the path: directional
+  sweeping drifts the stone gently toward the brushed side. When and where
+  you brush is the skill.
+- **V** or View button: camera follows the stone / full-sheet overview
 - **Mode** button (or P): vs AI, or **2P hotseat** — Player 1 is AURORA,
   Player 2 is EMBER, same controls, pass the mouse each stone
 - R: restart (press twice to confirm) · 1/2/3: difficulty vs AI · M: mute
@@ -71,9 +79,9 @@ byte for byte into `out/screenshots/`.
 `game/src/` splits cleanly: `config.js` (rink geometry and tuning),
 `physics.js` (sliding, curl, collisions, scoring, free-guard-zone),
 `match.js` (hammer/score/extra-end rules shared by vs-AI and 2P),
-`ai.js` (the skip, frame-chunked planner), `render.js` (aurora-lit canvas
-drawing with pseudo-3D depth — bevelled stones, ice sheen, rink boards —
-brush and spray, club scoreboard, house inset, help overlay), `audio.js`
+`ai.js` (the skip, frame-chunked planner), `render.js` (vertical sheet with follow camera, little curlers
+— deliverer, two sweepers, skip — aurora-lit pseudo-3D depth, club
+scoreboard, always-visible house inset, help overlay), `audio.js`
 (WebAudio synthesis, no assets), `scenes.js` (truthful screenshot
 positions), `main.js` (match state and input). No dependencies, no network.
 Headless checks: `node tests/sim.test.mjs`.
