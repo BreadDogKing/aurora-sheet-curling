@@ -1,0 +1,4 @@
+# Screenshot PNGs are embedded in screenshots-data.ts for text-only push;
+# local renders stay on disk but out of git.
+screenshots/*.png
+out/
