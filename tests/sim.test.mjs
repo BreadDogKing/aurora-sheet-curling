@@ -20,7 +20,7 @@ import { chooseAiPreSkill, chooseCall, createPlanner, planDelivery, shouldAiMidS
 import { computeMatchCoins, firstThrower, isHumanControlled, settleEnd, turnForThrown } from "../game/src/match.js";
 import { PUZZLES, buildPuzzleState } from "../game/src/puzzles.js";
 import {
-  BUTTONS, EDGE_CHIPS, LADDER_CARDS, SHEET_SCREEN, nextCameraX,
+  BUTTONS, EDGE_CHIPS, LADDER_CARDS, SHEET_SCREEN, aimShownRatio, nextCameraX,
   overlayButtons, topLaneMarkers, worldToScreen,
 } from "../game/src/render.js";
 import { buildScene } from "../game/src/scenes.js";
@@ -44,7 +44,7 @@ for (let i = 1; i < LADDER_CARDS.length; i++) {
     "4 Rival Skip cards sit in a clean non-overlapping horizontal row");
 }
 const menuBtns = new Set(overlayButtons({ screen: "menu", mode: "ai", ruleset: "skill", rivalIndex: 0, unlockedRivals: 2, totalEnds: 8 }).map((b) => b.id));
-for (const req of ["start", "ruleset", "ends", "puzzles", "practice", "hotseat"]) {
+for (const req of ["start", "ruleset", "aimAssist", "ends", "puzzles", "practice", "hotseat"]) {
   assert.equal(menuBtns.has(req), true, `Tournament menu exposes ${req}`);
 }
 
@@ -341,6 +341,18 @@ assert.equal(UPGRADES.length, 4, "4 upgradeable player stats");
   const clubDrawer = overlayButtons({ screen: "menu", menuDrawer: "club", coins: 100, upgrades: { sight: 0 } });
   assert.equal(clubDrawer.filter((b) => b.id.startsWith("team:")).length, 4, "Clubhouse exposes all 4 playable teams");
   assert.equal(clubDrawer.filter((b) => b.id.startsWith("upgrade:")).length, 4, "Clubhouse exposes all 4 player upgrades");
+
+  // 14. 3-tier Aim Assist (PRO / NORMAL / ASSIST) & restrained early-game sight bonuses:
+  const baseNorm = aimShownRatio({ aimAssist: "normal", teamIndex: 1, turn: 0, upgrades: { sight: 0 } });
+  const aurNorm = aimShownRatio({ aimAssist: "normal", teamIndex: 0, turn: 0, upgrades: { sight: 0 } });
+  const aurEagleLv0 = aimShownRatio({ aimAssist: "normal", teamIndex: 0, turn: 0, armedSkill: "eagle", upgrades: { sight: 0 } });
+  const curlLv0 = aimShownRatio({ aimAssist: "normal", teamIndex: 1, turn: 0, armedSkill: "curl", upgrades: { sight: 0 } });
+  const proMax = aimShownRatio({ aimAssist: "pro", teamIndex: 0, turn: 0, armedSkill: "eagle", upgrades: { sight: 5 } });
+  const assistBase = aimShownRatio({ aimAssist: "assist", teamIndex: 0, turn: 0, armedSkill: "eagle", upgrades: { sight: 0 } });
+  assert.ok(baseNorm <= 0.36 && aurNorm <= 0.42, `Default NORMAL sight starts modest (${baseNorm}, ${aurNorm}) — no landing spoiler`);
+  assert.ok(curlLv0 < 0.55 && aurEagleLv0 < 0.66, `Lv0 CURL+ (${curlLv0}) & EAGLE+ (${aurEagleLv0}) don't jump straight to full house`);
+  assert.ok(proMax < 0.92, `PRO mode (${proMax}) never reveals the exact stopping ring`);
+  assert.ok(assistBase >= 0.92, `ASSIST mode (${assistBase}) unlocks full landing preview when desired`);
 }
 
 console.log("all sim checks passed");

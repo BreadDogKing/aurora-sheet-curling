@@ -31,19 +31,20 @@ window.addEventListener("resize", fitCanvas);
 
 const KEY = "aurora_sheet_progress_v2";
 function loadProgress() {
-  const def = { unlockedRivals: 1, puzzleStars: [0, 0, 0, 0, 0, 0], coins: 60, teamIndex: 0, campaignCleared: 0, upgrades: { sight: 0, carve: 0, brush: 0, spirit: 0 } };
+  const def = { unlockedRivals: 1, puzzleStars: [0, 0, 0, 0, 0, 0], coins: 60, teamIndex: 0, campaignCleared: 0, aimAssist: "normal", upgrades: { sight: 0, carve: 0, brush: 0, spirit: 0 } };
   try {
     const j = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem("aurora_sheet_progress_v1") || "null");
     if (!j) return def;
     const up = {};
     for (const u of UPGRADES) up[u.id] = Math.max(0, Math.min(u.max, Number(j.upgrades?.[u.id]) || 0));
+    const aa = ["normal", "pro", "assist"].includes(j.aimAssist) ? j.aimAssist : "normal";
     return {
       unlockedRivals: Math.max(1, Math.min(4, Number(j.unlockedRivals) || 1)),
       puzzleStars: Array.from({ length: PUZZLES.length }, (_, i) => Math.max(0, Math.min(3, Number(j.puzzleStars?.[i]) || 0))),
       coins: Math.max(0, Math.floor(Number(j.coins ?? 60) || 0)),
       teamIndex: Math.max(0, Math.min(PLAYER_TEAMS.length - 1, Number(j.teamIndex) || 0)),
       campaignCleared: Math.max(0, Math.min(CAMPAIGN_STAGES.length, Number(j.campaignCleared) || 0)),
-      upgrades: up,
+      aimAssist: aa, upgrades: up,
     };
   } catch { return def; }
 }
@@ -52,7 +53,7 @@ const initProg = loadProgress();
 const S = {
   phase: "aim", screen: "menu", paused: false, menuFocus: 0, menuDrawer: null,
   showGameOverMenu: false, showPuzzleDrawer: false, showHelp: false,
-  mode: "ai", ruleset: "skill", iceType: "pebble",
+  mode: "ai", ruleset: "skill", aimAssist: initProg.aimAssist, iceType: "pebble",
   teamIndex: initProg.teamIndex, coins: initProg.coins, lastCoinGain: 0,
   upgrades: initProg.upgrades, campaignStage: Math.min(CAMPAIGN_STAGES.length - 1, initProg.campaignCleared),
   campaignCleared: initProg.campaignCleared, energy: [45, 45], armedSkill: null,
@@ -71,7 +72,7 @@ function saveProgress() {
   try {
     localStorage.setItem(KEY, JSON.stringify({
       unlockedRivals: S.unlockedRivals, puzzleStars: S.puzzleStars, coins: S.coins,
-      teamIndex: S.teamIndex, campaignCleared: S.campaignCleared, upgrades: S.upgrades,
+      teamIndex: S.teamIndex, campaignCleared: S.campaignCleared, aimAssist: S.aimAssist, upgrades: S.upgrades,
     }));
   } catch {}
 }
@@ -183,6 +184,12 @@ function triggerSkillSlot(slotIdx) {
 function deliver(angle, power, spin, aiCall = null, aiSkill = null) {
   const enforceFgz = S.mode !== "practice" && S.mode !== "puzzle" && S.thrown < 5;
   S.guardSnapshot = enforceFgz ? snapshotGuards(S.stones, S.turn) : null;
+  if (humanTurn() && S.mode !== "puzzle" && S.aimAssist !== "assist") {
+    const wob = () => Math.random() + Math.random() - 1;
+    const wm = (S.aimAssist === "pro" ? 1.55 : 1) * (S.turn === 0 ? playerMods(S).wobbleMult : 1);
+    angle += wob() * 0.0022 * wm;
+    power = Math.max(POWER_MIN, Math.min(POWER_MAX, power * (1 + wob() * 0.011 * wm)));
+  }
   const stone = Object.assign(makeStone(S.turn, HACK.x, HACK.y), { vx: Math.cos(angle) * power, vy: Math.sin(angle) * power, spin, angle: spin * 0.7 });
   if (S.turn === 0 && S.mode !== "puzzle") {
     const m = playerMods(S);
@@ -402,8 +409,13 @@ function buyUpgrade(id) {
 }
 const quitToMenu = (d = null) => { S.paused = S.showGameOverMenu = S.showHelp = false; S.screen = "menu"; setDrawer(d); setRumble(0, false); };
 
-function stepMenuSetting(id) {
+function stepMenuSetting(id, dir = 1) {
   if (id === "ruleset") { S.ruleset = S.ruleset === "skill" ? "classic" : "skill"; S.armedSkill = null; return true; }
+  if (id === "aimAssist") {
+    const order = ["normal", "pro", "assist"];
+    S.aimAssist = order[(order.indexOf(S.aimAssist || "normal") + dir + 3) % 3];
+    saveProgress(); return true;
+  }
   if (id === "ends") {
     S.totalEnds = S.totalEnds === 8 ? 4 : 8;
     if (S.screen === "game" && (S.mode === "ai" || S.mode === "2p")) { const kp = S.paused; resetMatch(); S.paused = kp; }
@@ -436,7 +448,7 @@ function activateOverlay(id) {
     restart: () => { S.screen = "game"; resetMatch(); }, rematch: () => { S.screen = "game"; resetMatch(); },
     quit: () => quitToMenu(null),
   };
-  if (id === "ruleset" || id === "ends") stepMenuSetting(id);
+  if (id === "ruleset" || id === "ends" || id === "aimAssist") stepMenuSetting(id, 1);
   else actions[id]?.();
 }
 
@@ -560,11 +572,11 @@ window.addEventListener("keydown", (e) => {
   if (S.showHelp) { if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); S.showHelp = false; } return; }
   if (overlayOpen()) {
     const buttons = overlayButtons(S), focus = ((S.menuFocus || 0) % buttons.length + buttons.length) % buttons.length;
-    const focusedId = buttons[focus].id, canCycle = focusedId === "ends" || focusedId === "ruleset";
+    const focusedId = buttons[focus].id, canCycle = focusedId === "ends" || focusedId === "ruleset" || focusedId === "aimAssist";
     if (e.code === "Escape") { if (S.menuDrawer || S.showPuzzleDrawer) setDrawer(null); else if (S.paused) S.paused = false; return; }
     if (e.code === "ArrowDown" || (e.code === "ArrowRight" && !canCycle)) S.menuFocus = (focus + 1) % buttons.length;
     else if (e.code === "ArrowUp" || (e.code === "ArrowLeft" && !canCycle)) S.menuFocus = (focus - 1 + buttons.length) % buttons.length;
-    else if ((e.code === "ArrowLeft" || e.code === "ArrowRight") && canCycle) stepMenuSetting(focusedId);
+    else if ((e.code === "ArrowLeft" || e.code === "ArrowRight") && canCycle) stepMenuSetting(focusedId, e.code === "ArrowLeft" ? -1 : 1);
     else if (e.code === "Enter" || e.code === "Space") { e.preventDefault(); activateOverlay(focusedId); }
     return;
   }

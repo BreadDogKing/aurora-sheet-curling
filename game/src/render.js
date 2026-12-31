@@ -14,7 +14,8 @@ const SS = { x: 268, y: 64, w: 744, h: 644, width: 744, height: 644 };
 export const SHEET_SCREEN = SS;
 export const SHEET_CY = 386;
 export const PANEL_X = 12;
-export const WEIGHT_SLIDER = { x: 28, y: 338, w: 212, h: 24 };
+const WS = { x: 28, y: 338, w: 212, h: 24 };
+export const WEIGHT_SLIDER = WS;
 export const SCROLL_TRACK = { x: 984, y: 86, w: 14, h: 600 };
 export const EDGE_CHIPS = {
   top: { id: "chipHouse", x: 278, y: 76, w: 123, h: 26 },
@@ -48,6 +49,7 @@ export const BUTTONS = [
   mkBtn("sweep", 1113, 574, 66, 56, "SWEEP\nSpace"),
   mkBtn("sweepR", 1186, 574, 66, 56, "RIGHT ▶\nE"),
 ];
+const btnOf = (id) => BUTTONS.find((b) => b.id === id);
 
 export function nextCameraX(state, dt) {
   const cam = state?.camera || { x: HACK_CAM_X, mode: "manual" };
@@ -675,15 +677,17 @@ function getAimSim(state) {
   return aimCache.sim;
 }
 
-function aimShownRatio(state) {
-  if (state.armedSkill === "curl" || state.armedSkill === "eagle" || state.mode === "practice" || state.mode === "puzzle") return 1.0;
-  const base = [0.96, 0.88, 0.80, 0.68][state.rivalIndex ?? 1] ?? 0.84;
-  return Math.min(1.0, base + (state.turn === 0 ? playerMods(state).sightBonus : 0));
+export function aimShownRatio(state) {
+  const mode = state?.aimAssist || "normal";
+  const base = mode === "pro" ? 0.18 : mode === "assist" ? 0.78 : 0.34;
+  const bonus = (state?.turn ?? 0) === 0 ? playerMods(state).sightBonus : 0;
+  const sk = state?.armedSkill === "eagle" ? 0.22 : state?.armedSkill === "curl" ? 0.14 : 0;
+  const puz = state?.mode === "puzzle" && mode !== "pro" ? 0.22 : 0;
+  return Math.min(mode === "pro" ? 0.68 : 1.0, base + bonus + sk + puz);
 }
 
 function drawAimGuide(ctx, state, sim) {
-  const team = teamInfo(state, state.turn);
-  const ratio = sim.frostRatio >= 0.12 ? Math.max(0.95, aimShownRatio(state)) : aimShownRatio(state);
+  const team = teamInfo(state, state.turn), ratio = aimShownRatio(state);
   const shown = sim.path.slice(0, Math.max(4, Math.floor(sim.path.length * ratio)));
 
   ctx.save(); ctx.lineCap = "round";
@@ -691,13 +695,14 @@ function drawAimGuide(ctx, state, sim) {
     const a = w2s(state, shown[i - 1].x, shown[i - 1].y), b = w2s(state, shown[i].x, shown[i].y);
     if (Math.min(a.y, b.y) > SS.y + SS.h + 24 || Math.max(a.y, b.y) < SS.y - 24) continue;
     const onFrost = Boolean(shown[i].frost);
+    const fade = ratio < 0.92 && shown.length - i < 6 ? (shown.length - i) / 6 : 1;
     ctx.setLineDash(onFrost ? [7, 6] : [3, 8]);
-    ctx.globalAlpha = onFrost ? 0.95 : 0.80;
+    ctx.globalAlpha = (onFrost ? 0.95 : 0.82) * fade;
     line(ctx, a.x, a.y, b.x, b.y, onFrost ? "#0284C7" : team.dark, onFrost ? 4.4 : 3.2);
   }
   ctx.setLineDash([]); ctx.globalAlpha = 1;
 
-  if (ratio >= 0.84) {
+  if (ratio >= 0.92) {
     const end = w2s(state, sim.end.x, sim.end.y);
     if (end.y >= SS.y - 24 && end.y <= SS.y + SS.h + 24) {
       circle(ctx, end.x, end.y, STONE_RADIUS * end.s, sim.frostRatio >= 0.12 ? "rgba(6,182,212,0.22)" : "rgba(13,148,136,0.16)", sim.live ? team.dark : "#E11D48", 2.4);
@@ -757,111 +762,108 @@ function drawTopBar(ctx, state) {
   if (showH && state.hammer === 1) drawHammerPill(ctx, x, midY);
 
   coinPill(ctx, 1030, 18, 86, 28, state.coins ?? 0);
-  drawButton(ctx, BUTTONS.find((b) => b.id === "help"), "?", Boolean(state.showHelp), { fontSize: 14 });
-  drawButton(ctx, BUTTONS.find((b) => b.id === "pause"), "☰ MENU", Boolean(state.paused), { fontSize: 12 });
+  drawButton(ctx, btnOf("help"), "?", Boolean(state.showHelp), { fontSize: 14 });
+  drawButton(ctx, btnOf("pause"), "☰ MENU", Boolean(state.paused), { fontSize: 12 });
 }
 
-function drawLeftPanel(ctx, state) {
+function drawLeftPanel(ctx, s) {
   glassCard(ctx, 12, 64, 244, 644);
-  const x = 28, innerW = 212;
-  const activeIdx = state.phase === "sliding" && state.running ? state.running.team : state.turn;
-  const activeT = teamInfo(state, activeIdx), myTeam = teamInfo(state, 0), human = isHumanControlled(state.mode ?? "ai", state.turn);
+  const x = 28, w = 212;
+  const activeIdx = s.phase === "sliding" && s.running ? s.running.team : s.turn;
+  const activeT = teamInfo(s, activeIdx), myT = teamInfo(s, 0), human = isHumanControlled(s.mode ?? "ai", s.turn);
 
-  const turnText = state.phase === "sliding" && state.running ? `${activeT.name} sliding…`
-    : state.mode === "puzzle" ? PUZZLES[state.puzzleIndex ?? 0].name
-      : state.mode === "practice" ? `Practice · Shot #${state.thrown + 1}`
-        : state.phase === "aim" ? (state.mode === "2p" ? `${activeT.name} · P${state.turn + 1}` : human ? `${myTeam.name} · Your stone` : `${activeT.name} calling…`)
-          : state.phase === "matchOver" ? "Match complete" : "End settled";
+  const turnText = s.phase === "sliding" && s.running ? `${activeT.name} sliding…`
+    : s.mode === "puzzle" ? PUZZLES[s.puzzleIndex ?? 0].name
+      : s.mode === "practice" ? `Practice · Shot #${s.thrown + 1}`
+        : s.phase === "aim" ? (s.mode === "2p" ? `${activeT.name} · P${s.turn + 1}` : human ? `${myT.name} · Your stone` : `${activeT.name} calling…`)
+          : s.phase === "matchOver" ? "Match complete" : "End settled";
 
   avatar(ctx, x + 12, 92, 12, activeT, false);
   txt(ctx, turnText, x + 30, 97, 800, 13.5, K.ink);
   ctx.font = font(500, 12);
-  wrapPx(ctx, state.message, innerW).slice(0, 3).forEach((ln, i) => txt(ctx, ln, x, 121 + i * 17.5, 500, 12, K.body));
-  divider(ctx, x, 184, innerW);
+  wrapPx(ctx, s.message, w).slice(0, 3).forEach((ln, i) => txt(ctx, ln, x, 121 + i * 17.5, 500, 12, K.body));
+  divider(ctx, x, 184, w);
 
-  if (state.mode === "puzzle") {
-    const puz = PUZZLES[state.puzzleIndex ?? 0], earned = (state.puzzleStars || [])[state.puzzleIndex ?? 0] || 0;
+  if (s.mode === "puzzle") {
+    const puz = PUZZLES[s.puzzleIndex ?? 0], earned = (s.puzzleStars || [])[s.puzzleIndex ?? 0] || 0;
     txt(ctx, "STAR TARGETS", x, 204, 700, 11, K.faint);
-    for (let s = 0; s < 3; s++) drawStar(ctx, x + innerW - 36 + s * 16, 200, 6.5, s < earned);
+    for (let k = 0; k < 3; k++) drawStar(ctx, x + w - 36 + k * 16, 200, 6.5, k < earned);
     puz.starHints.forEach((h, i) => txt(ctx, h, x, 224 + i * 17, 600, 11.5, i < earned ? K.aurora : K.body));
-  } else if (state.mode === "practice") {
-    txt(ctx, `SANDBOX · ${iceInfo(state).name}`, x, 204, 700, 10.5, K.faint);
-    txt(ctx, `Frost trails on sheet: ${(state.frostTracks || []).length}`, x, 228, 600, 12, K.body);
-    txt(ctx, `Live stones in play: ${state.stones.filter((s) => s.live).length}`, x, 250, 600, 12, K.body);
+  } else if (s.mode === "practice") {
+    txt(ctx, `SANDBOX · ${iceInfo(s).name}`, x, 204, 700, 10.5, K.faint);
+    txt(ctx, `Frost trails on sheet: ${(s.frostTracks || []).length}`, x, 228, 600, 12, K.body);
+    txt(ctx, `Live stones in play: ${s.stones.filter((st) => st.live).length}`, x, 250, 600, 12, K.body);
   } else {
-    const totalEnds = state.totalEnds || DEFAULT_ENDS, showExtra = Boolean(state.extraEnd || state.endScores.length > totalEnds);
-    const cols = showExtra ? totalEnds + 1 : totalEnds, compact = cols > 5, startColX = compact ? 74 : 102, totalColX = 232, stepX = (totalColX - startColX) / cols;
+    const tot = s.totalEnds || DEFAULT_ENDS, ex = Boolean(s.extraEnd || s.endScores.length > tot);
+    const cols = ex ? tot + 1 : tot, cmp = cols > 5, c0 = cmp ? 74 : 102, tX = 232, dx = (tX - c0) / cols;
     txt(ctx, "ENDS", x, 206, 700, 10.5, K.faint);
     for (let e = 0; e < cols; e++) {
-      const on = (e + 1 === state.end || (showExtra && e === totalEnds && state.extraEnd)) && state.phase !== "matchOver";
-      txt(ctx, e < totalEnds ? String(e + 1) : "E", startColX + e * stepX, 206, 700, compact ? 10.5 : 11.5, on ? K.secondary : K.faint, "center");
+      const on = (e + 1 === s.end || (ex && e === tot && s.extraEnd)) && s.phase !== "matchOver";
+      txt(ctx, e < tot ? String(e + 1) : "E", c0 + e * dx, 206, 700, cmp ? 10.5 : 11.5, on ? K.secondary : K.faint, "center");
     }
-    txt(ctx, "T", totalColX, 206, 700, 10.5, K.faint, "center");
+    txt(ctx, "T", tX, 206, 700, 10.5, K.faint, "center");
     [0, 1].forEach((i) => {
-      const team = teamInfo(state, i), ry = 232 + i * 24;
+      const team = teamInfo(s, i), ry = 232 + i * 24;
       circle(ctx, x + 4.5, ry - 4, 4, team.color);
-      txt(ctx, compact ? team.short : team.name, x + 13, ry, 800, compact ? 11 : 11.5, K.ink);
+      txt(ctx, cmp ? team.short : team.name, x + 13, ry, 800, cmp ? 11 : 11.5, K.ink);
       for (let e = 0; e < cols; e++) {
-        const r = state.endScores[e], cell = r ? (r.team === i ? String(r.points) : r.team === -1 ? "0" : "·") : "—";
-        txt(ctx, cell, startColX + e * stepX, ry, r && r.team === i ? 800 : 600, compact ? 11.5 : 12.5, r && r.team === i ? K.ink : K.faint, "center");
+        const r = s.endScores[e], cell = r ? (r.team === i ? String(r.points) : r.team === -1 ? "0" : "·") : "—";
+        txt(ctx, cell, c0 + e * dx, ry, r?.team === i ? 800 : 600, cmp ? 11.5 : 12.5, r?.team === i ? K.ink : K.faint, "center");
       }
-      txt(ctx, String(state.score[i]), totalColX, ry, 800, 13, K.aurora, "center");
+      txt(ctx, String(s.score[i]), tX, ry, 800, 13, K.aurora, "center");
     });
   }
-  divider(ctx, x, 276, innerW);
+  divider(ctx, x, 276, w);
 
-  const displayPower = state.phase === "sliding" && state.aiCall?.power ? state.aiCall.power : state.aim.power;
-  const displaySpin = state.phase === "sliding" && state.running ? state.running.spin : state.aim.spin;
-  const weight = Math.max(0, Math.min(100, Math.round((displayPower - POWER_MIN) / (POWER_MAX - POWER_MIN) * 100)));
+  const dPow = s.phase === "sliding" && s.aiCall?.power ? s.aiCall.power : s.aim.power;
+  const dSpin = s.phase === "sliding" && s.running ? s.running.spin : s.aim.spin;
+  const wt = Math.max(0, Math.min(100, Math.round((dPow - POWER_MIN) / (POWER_MAX - POWER_MIN) * 100)));
 
   txt(ctx, "WEIGHT", x, 304, 700, 11, K.faint);
-  txt(ctx, `${weightLabel(displayPower)} · ${weight}%`, x + innerW, 304, 800, 13.5, K.aurora, "right");
-  const barY = WEIGHT_SLIDER.y + 5;
-  boxFill(ctx, WEIGHT_SLIDER.x, barY, WEIGHT_SLIDER.w, 12, 6, "rgba(3,105,161,0.14)", "rgba(3,105,161,0.22)", 1);
-  boxFill(ctx, WEIGHT_SLIDER.x, barY, Math.max(10, WEIGHT_SLIDER.w * weight / 100), 12, 6, weight > 75 ? "#6366F1" : weight > 38 ? "#0284C7" : "#0D9488");
-  circle(ctx, WEIGHT_SLIDER.x + Math.max(7, Math.min(WEIGHT_SLIDER.w - 7, WEIGHT_SLIDER.w * weight / 100)), barY + 6, 8.5, "#FFFFFF", "#0284C7", 2.2);
+  txt(ctx, `${weightLabel(dPow)} · ${wt}%`, x + w, 304, 800, 13.5, K.aurora, "right");
+  const barY = WS.y + 5;
+  boxFill(ctx, WS.x, barY, WS.w, 12, 6, "rgba(3,105,161,0.14)", "rgba(3,105,161,0.22)", 1);
+  boxFill(ctx, WS.x, barY, Math.max(10, WS.w * wt / 100), 12, 6, wt > 75 ? "#6366F1" : wt > 38 ? "#0284C7" : "#0D9488");
+  circle(ctx, WS.x + Math.max(7, Math.min(WS.w - 7, WS.w * wt / 100)), barY + 6, 8.5, "#FFFFFF", "#0284C7", 2.2);
   txt(ctx, "Guard ~30% · Button ~41%  (drag or ↑/↓)", x, 378, 600, 10.5, K.faint);
-  divider(ctx, x, 398, innerW);
+  divider(ctx, x, 398, w);
 
   txt(ctx, "SPIN", x, 424, 700, 11, K.faint);
-  txt(ctx, displaySpin === 0 ? "straight ↑" : displaySpin > 0 ? "bends right →" : "← bends left", x + innerW, 424, 600, 11.5, K.muted, "right");
-  for (const [id, match] of [["spinLeft", displaySpin < 0], ["spinStraight", displaySpin === 0], ["spinRight", displaySpin > 0]]) {
-    const box = BUTTONS.find((b) => b.id === id);
-    drawButton(ctx, box, box.label, state.phase === "aim" && match, { fontSize: 12 });
+  txt(ctx, dSpin === 0 ? "straight ↑" : dSpin > 0 ? "bends right →" : "← bends left", x + w, 424, 600, 11.5, K.muted, "right");
+  for (const [id, match] of [["spinLeft", dSpin < 0], ["spinStraight", dSpin === 0], ["spinRight", dSpin > 0]]) {
+    const box = btnOf(id);
+    drawButton(ctx, box, box.label, s.phase === "aim" && match, { fontSize: 12 });
   }
-  divider(ctx, x, 490, innerW);
+  divider(ctx, x, 490, w);
 
-  const atHouse = !state.camera?.overview && (state.camera?.x ?? HACK_CAM_X) > (HACK_CAM_X + HOUSE_CAM_X) / 2;
-  drawButton(ctx, BUTTONS.find((b) => b.id === "view"), state.camera?.overview ? "View: Overview (Shift+V)" : atHouse ? "▼ Back to Hack (V)" : "▲ Peek House (V)", Boolean(state.camera?.overview));
+  const atHouse = !s.camera?.overview && (s.camera?.x ?? HACK_CAM_X) > (HACK_CAM_X + HOUSE_CAM_X) / 2;
+  drawButton(ctx, btnOf("view"), s.camera?.overview ? "View: Overview (Shift+V)" : atHouse ? "▼ Back to Hack (V)" : "▲ Peek House (V)", Boolean(s.camera?.overview));
 
-  if ((state.ruleset ?? "skill") === "skill" && state.mode !== "puzzle") {
-    divider(ctx, x, 552, innerW);
-    const activeTeam = state.mode === "2p" ? (state.phase === "sliding" && state.running ? state.running.team : state.turn) : 0;
-    const en = Math.round((state.energy && state.energy[activeTeam]) ?? 45), rivalEn = Math.round((state.energy && state.energy[1]) ?? 45);
-    txt(ctx, `✦ ${myTeam.name} ENERGY`, x, 570, 800, 10.5, myTeam.dark);
-    txt(ctx, `${en} / 100`, x + innerW, 570, 800, 11.5, en >= 30 ? myTeam.color : K.faint, "right");
-    boxFill(ctx, x, 577, innerW, 9, 4.5, "rgba(3,105,161,0.14)", "rgba(3,105,161,0.22)", 1);
-    if (en > 0) boxFill(ctx, x, 577, Math.max(8, innerW * Math.min(100, en) / 100), 9, 4.5, en >= 45 ? myTeam.color : "#0284C7");
+  if ((s.ruleset ?? "skill") === "skill" && s.mode !== "puzzle") {
+    divider(ctx, x, 552, w);
+    const aT = s.mode === "2p" ? (s.phase === "sliding" && s.running ? s.running.team : s.turn) : 0;
+    const en = Math.round((s.energy && s.energy[aT]) ?? 45), rEn = Math.round((s.energy && s.energy[1]) ?? 45);
+    txt(ctx, `✦ ${myT.name} ENERGY`, x, 570, 800, 10.5, myT.dark);
+    txt(ctx, `${en} / 100`, x + w, 570, 800, 11.5, en >= 30 ? myT.color : K.faint, "right");
+    boxFill(ctx, x, 577, w, 9, 4.5, "rgba(3,105,161,0.14)", "rgba(3,105,161,0.22)", 1);
+    if (en > 0) boxFill(ctx, x, 577, Math.max(8, w * Math.min(100, en) / 100), 9, 4.5, en >= 45 ? myT.color : "#0284C7");
 
-    teamSkills(state).forEach((sk, idx) => {
-      const box = BUTTONS.find((b) => b.id === `skill:${idx}`);
-      const isArmed = state.phase === "aim" && state.armedSkill === sk.id, isLive = state.phase === "sliding" && state.running?.activeSkill === sk.id;
-      const wrongPhase = sk.phase === "sliding" && state.phase !== "sliding";
-      const canUse = isArmed || (!wrongPhase && en >= sk.cost && (state.phase === "aim" ? human : Boolean(state.running && isHumanControlled(state.mode, state.running.team))));
-      drawButton(ctx, box, `${sk.sig ? "★" : ""}${sk.label}\n${sk.key} · ${sk.cost} EN`, isArmed || isLive, {
-        disabled: !canUse && !isLive,
-        accent: sk.sig ? myTeam.color : (idx === 2 ? "#D97706" : "#0284C7"),
-        accentDark: sk.sig ? myTeam.dark : (idx === 2 ? "#B45309" : "#0369A1"),
-        ring: sk.sig ? myTeam.color : null, fontSize: 10.6,
+    teamSkills(s).forEach((sk, idx) => {
+      const box = btnOf(`skill:${idx}`);
+      const armed = s.phase === "aim" && s.armedSkill === sk.id, live = s.phase === "sliding" && s.running?.activeSkill === sk.id;
+      const ok = armed || (!(sk.phase === "sliding" && s.phase !== "sliding") && en >= sk.cost && (s.phase === "aim" ? human : Boolean(s.running && isHumanControlled(s.mode, s.running.team))));
+      drawButton(ctx, box, `${sk.sig ? "★" : ""}${sk.label}\n${sk.key} · ${sk.cost} EN`, armed || live, {
+        disabled: !ok && !live, accent: sk.sig ? myT.color : (idx === 2 ? "#D97706" : "#0284C7"),
+        accentDark: sk.sig ? myT.dark : (idx === 2 ? "#B45309" : "#0369A1"), ring: sk.sig ? myT.color : null, fontSize: 10.6,
       });
     });
-    const sub = state.armedSkill ? `Armed: ${state.armedSkill.toUpperCase()} (tap again to refund)`
-      : (state.mode === "ai" || state.mode === "campaign") ? `${teamInfo(state, 1).short} ${rivalEn}% · ${RIVALS[state.rivalIndex ?? 0].skillName}` : myTeam.passiveDesc;
-    txt(ctx, sub, x, 676, 600, 10.2, state.armedSkill ? myTeam.dark : K.faint);
+    const sub = s.armedSkill ? `Armed: ${s.armedSkill.toUpperCase()} (tap again to refund)`
+      : (s.mode === "ai" || s.mode === "campaign") ? `${teamInfo(s, 1).short} ${rEn}% · ${RIVALS[s.rivalIndex ?? 0].skillName}` : myT.passiveDesc;
+    txt(ctx, sub, x, 676, 600, 10.2, s.armedSkill ? myT.dark : K.faint);
   } else {
-    divider(ctx, x, 554, innerW);
-    txt(ctx, `${myTeam.name} PASSIVE`, x, 574, 800, 10.5, myTeam.dark);
-    txt(ctx, myTeam.passiveDesc, x, 594, 600, 11, K.body);
+    divider(ctx, x, 554, w);
+    txt(ctx, `${myT.name} PASSIVE`, x, 574, 800, 10.5, myT.dark);
+    txt(ctx, myT.passiveDesc, x, 594, 600, 11, K.body);
     txt(ctx, "Hold Space + Q/E · sweep & scrub frost", x, 622, 500, 11, K.faint);
     txt(ctx, "Wheel / drag ice · inspect full sheet", x, 644, 500, 11, K.faint);
   }
@@ -907,7 +909,8 @@ function drawHouseInset(ctx, st, result, aimSim) {
   }
 
   if (aimSim && st.phase === "aim" && isHumanControlled(st.mode ?? "ai", st.turn)) {
-    const shown = aimSim.path.slice(0, Math.max(4, Math.floor(aimSim.path.length * aimShownRatio(st))));
+    const ratio = aimShownRatio(st);
+    const shown = aimSim.path.slice(0, Math.max(4, Math.floor(aimSim.path.length * ratio)));
     ctx.save(); ctx.setLineDash([2, 4]);
     ctx.strokeStyle = aimSim.frostRatio >= 0.12 ? "#0284C7" : teamInfo(st, st.turn).dark;
     ctx.lineWidth = 2; ctx.beginPath();
@@ -920,7 +923,7 @@ function drawHouseInset(ctx, st, result, aimSim) {
     if (on) ctx.stroke();
     ctx.setLineDash([]);
     const endQ = insetPoint(aimSim.end.x, aimSim.end.y);
-    if (endQ.y <= INS.y + INS.h + 8) circle(ctx, endQ.x, endQ.y, Math.max(4.6, STONE_RADIUS * INS.k), "rgba(6,182,212,0.22)", aimSim.live ? teamInfo(st, st.turn).dark : "#E11D48", 1.6);
+    if (ratio >= 0.92 && endQ.y <= INS.y + INS.h + 8) circle(ctx, endQ.x, endQ.y, Math.max(4.6, STONE_RADIUS * INS.k), "rgba(6,182,212,0.22)", aimSim.live ? teamInfo(st, st.turn).dark : "#E11D48", 1.6);
     ctx.restore();
   }
 
@@ -947,71 +950,70 @@ function drawHouseInset(ctx, st, result, aimSim) {
     INS.cx, pillY + 16, 700, 11.5, leadTeam ? K.ink : K.faint, "center");
 }
 
-function drawIceGauge(ctx, state, aimSim) {
-  const x = 1040, innerW = 212, ice = iceInfo(state);
-  let active = "pebble", detail = ice.id === "glaze" ? "-11% drag · fast" : ice.id === "swing" ? "+36% curl arc" : ice.id === "drift" ? "Polar frost veins" : "Standard drag";
-  if (state.phase === "sliding" && state.running) {
-    const turbo = state.running.activeSkill === "turbo" && state.running.skillTimer > 0;
-    active = state.sweeping || turbo ? "swept" : (state.running.underfoot || "pebble");
-    if (active === "frost") detail = "-19% drag · straighter";
-    else if (active === "swept") detail = (state.running.scrubbedCells || 0) > 4 ? "Frost scrubbed → pebble" : "Brushed · low drag";
+function drawIceGauge(ctx, s, aimSim) {
+  const x = 1040, w = 212, ice = iceInfo(s);
+  let on = "pebble", det = ice.id === "glaze" ? "-11% drag · fast" : ice.id === "swing" ? "+36% curl arc" : ice.id === "drift" ? "Polar frost veins" : "Standard drag";
+  if (s.phase === "sliding" && s.running) {
+    const tb = s.running.activeSkill === "turbo" && s.running.skillTimer > 0;
+    on = s.sweeping || tb ? "swept" : (s.running.underfoot || "pebble");
+    if (on === "frost") det = "-19% drag · straighter";
+    else if (on === "swept") det = (s.running.scrubbedCells || 0) > 4 ? "Frost scrubbed → pebble" : "Brushed · low drag";
   } else if (aimSim && aimSim.frostRatio >= 0.12) {
-    active = "frost"; detail = `Aim rides frost ${Math.round(aimSim.frostRatio * 100)}%`;
+    on = "frost"; det = `Aim rides frost ${Math.round(aimSim.frostRatio * 100)}%`;
   }
   txt(ctx, `ICE · ${ice.short}`, x, 388, 800, 10.5, K.secondary);
-  txt(ctx, detail, x + innerW, 388, 700, 10.2, active === "frost" ? "#0284C7" : active === "swept" ? "#0D9488" : K.muted, "right");
+  txt(ctx, det, x + w, 388, 700, 10.2, on === "frost" ? "#0284C7" : on === "swept" ? "#0D9488" : K.muted, "right");
 
-  [["pebble", "PEBBLED", "#336B87"], ["frost", "❄ FROST", "#0284C7"], ["swept", "✦ SWEPT", "#0D9488"]].forEach(([key, label, col], idx) => {
-    const sx = x + idx * 72.5, on = active === key;
-    boxFill(ctx, sx, 398, 67, 30, 8, on ? col : "rgba(255,255,255,0.78)", on ? col : "rgba(3,105,161,0.24)", on ? 1.6 : 1.1);
-    txt(ctx, label, sx + 33.5, 417, 800, 10.5, on ? "#FFFFFF" : K.faint, "center");
+  [["pebble", "PEBBLED", "#336B87"], ["frost", "❄ FROST", "#0284C7"], ["swept", "✦ SWEPT", "#0D9488"]].forEach(([k, lbl, col], idx) => {
+    const sx = x + idx * 72.5, act = on === k;
+    boxFill(ctx, sx, 398, 67, 30, 8, act ? col : "rgba(255,255,255,0.78)", act ? col : "rgba(3,105,161,0.24)", act ? 1.6 : 1.1);
+    txt(ctx, lbl, sx + 33.5, 417, 800, 10.5, act ? "#FFFFFF" : K.faint, "center");
   });
 }
 
-function drawRightPanel(ctx, state, result, aimSim) {
+function drawRightPanel(ctx, s, result, aimSim) {
   glassCard(ctx, 1024, 64, 244, 644);
-  const x = 1040, innerW = 212;
-  drawHouseInset(ctx, state, result, aimSim);
-  divider(ctx, x, 370, innerW);
-  drawIceGauge(ctx, state, aimSim);
-  divider(ctx, x, 440, innerW);
+  const x = 1040, w = 212;
+  drawHouseInset(ctx, s, result, aimSim);
+  divider(ctx, x, 370, w);
+  drawIceGauge(ctx, s, aimSim);
+  divider(ctx, x, 440, w);
 
-  if (state.mode === "practice") {
+  if (s.mode === "practice") {
     txt(ctx, "PRACTICE SHEET (∞ STONES)", x, 460, 700, 10.5, K.faint);
     txt(ctx, "Test random ice, frost & sweeper carve", x, 484, 600, 11.2, K.body);
-    const clearBox = BUTTONS.find((b) => b.id === "clearIce");
-    drawButton(ctx, clearBox, clearBox.label, false, { fontSize: 11 });
-  } else if (state.mode === "puzzle") {
+    const cb = btnOf("clearIce");
+    drawButton(ctx, cb, cb.label, false, { fontSize: 11 });
+  } else if (s.mode === "puzzle") {
     txt(ctx, "ENDGAME CHALLENGE", x, 460, 700, 10.5, K.faint);
     txt(ctx, "1 Hammer Stone · +25 C / Star", x, 486, 800, 12.5, K.ink);
     txt(ctx, "Press R anytime to retry puzzle", x, 512, 600, 11.5, K.muted);
   } else {
     txt(ctx, "STONES LEFT", x, 460, 700, 10.5, K.faint);
     [0, 1].forEach((i) => {
-      const team = teamInfo(state, i), ry = 484 + i * 24;
-      const used = state.stones.filter((s) => s.team === i).length;
-      const pre = state.mode === "campaign" ? (CAMPAIGN_STAGES[state.campaignStage]?.preset || []).filter((p) => p[0] === i).length : 0;
-      const remaining = Math.max(0, 8 - Math.max(0, used - pre));
+      const team = teamInfo(s, i), ry = 484 + i * 24;
+      const used = s.stones.filter((st) => st.team === i).length;
+      const pre = s.mode === "campaign" ? (CAMPAIGN_STAGES[s.campaignStage]?.preset || []).filter((p) => p[0] === i).length : 0;
+      const rem = Math.max(0, 8 - Math.max(0, used - pre));
       txt(ctx, team.short, x, ry + 4, 800, 11, team.color);
-      for (let sIdx = 0; sIdx < 8; sIdx++) {
-        const cx = x + 42 + sIdx * 18.5, has = sIdx < remaining;
+      for (let k = 0; k < 8; k++) {
+        const cx = x + 42 + k * 18.5, has = k < rem;
         circle(ctx, cx, ry, 6, has ? team.color : "rgba(3,105,161,0.12)", has ? null : "rgba(3,105,161,0.22)", 1);
         if (has) circle(ctx, cx, ry, 2.3, team.light);
       }
-      txt(ctx, `×${remaining}`, x + innerW, ry + 4, 700, 11.5, K.muted, "right");
+      txt(ctx, `×${rem}`, x + w, ry + 4, 700, 11.5, K.muted, "right");
     });
   }
-  divider(ctx, x, 540, innerW);
+  divider(ctx, x, 540, w);
 
-  const side = state.sweepSide || 0, sweeping = Boolean(state.sweeping) && state.phase === "sliding";
-  txt(ctx, sweeping ? "SWEEPING & SCRUBBING FROST" : "SWEEP PAD · SCRUBS FROST", x, 562, 700, 10.5, sweeping ? K.aurora : K.faint);
+  const side = s.sweepSide || 0, sw = Boolean(s.sweeping) && s.phase === "sliding";
+  txt(ctx, sw ? "SWEEPING & SCRUBBING FROST" : "SWEEP PAD · SCRUBS FROST", x, 562, 700, 10.5, sw ? K.aurora : K.faint);
   for (const box of BUTTONS) {
     if (box.id !== "sweep" && box.id !== "sweepL" && box.id !== "sweepR") continue;
-    const active = sweeping && ((box.id === "sweep" && side === 0) || (box.id === "sweepL" && side < 0) || (box.id === "sweepR" && side > 0));
-    drawButton(ctx, box, box.label, active, { sweep: true });
+    drawButton(ctx, box, box.label, sw && ((box.id === "sweep" && side === 0) || (box.id === "sweepL" && side < 0) || (box.id === "sweepR" && side > 0)), { sweep: true });
   }
-  txt(ctx, "Hold Space: carry farther & erase frost", INSET.cx, 654, 500, 11, K.faint, "center");
-  txt(ctx, `Q / E lateral carve (${Math.round(playerMods(state).carveMult * 100)}% power)`, INSET.cx, 674, 500, 11, K.faint, "center");
+  txt(ctx, "Hold Space: carry farther & erase frost", INS.cx, 654, 500, 11, K.faint, "center");
+  txt(ctx, `Q / E lateral carve (${Math.round(playerMods(s).carveMult * 100)}% power)`, INS.cx, 674, 500, 11, K.faint, "center");
 }
 
 function drawBanner(ctx, state) {
@@ -1041,7 +1043,7 @@ function drawHelp(ctx, state) {
     ["3 · Frost-Trail Tactics", "Unswept stones leave Frost Trails; ride rival tracks around guards or sweep ahead to erase them!"],
     ["4 · 4 Clubs & Sweepers", "Aurora (Eagle+), Glacier (Turbo), Valkyrie (Quake) & Fjord (Deadpin) bring passives + skills."],
     ["5 · Campaign & Upgrades", "Win Coins across 8 Stages & 6 Puzzles to upgrade Line Sight, Sweep Carve, Brush Glide & Tactics."],
-    ["Aim & Weight", "Move mouse on sheet to aim · drag WEIGHT slider or ↑/↓ (Guard ~30%, Button ~41%, Peel 90%+)."],
+    ["Aim & Weight", "Move mouse on sheet · WEIGHT slider or ↑/↓ · AIM: PRO / NORMAL / ASSIST in menu."],
     ["3-Way Spin", "A = Out-turn ↺ (curls left) · S = Straight ↑ (zero curl, ideal for raises) · D = In-turn ↻ (right)."],
     ["Sweep & Carve", "Click or Space delivers · hold Space mid-slide to extend carry & scrub frost · Q / E steers left/right."],
     ["Skill vs Classic", "Skill Mode charges 0–100 EN via sweeping, frost & hits (keys 1/2/3). Classic Mode is pure physics."],
@@ -1065,6 +1067,7 @@ export function overlayButtons(state) {
   const unlocked = Math.max(1, state.unlockedRivals ?? 1), cleared = Math.max(0, state.campaignCleared ?? 0);
   const totalStars = (state.puzzleStars || []).reduce((a, b) => a + (b || 0), 0);
   const ruleStr = (state.ruleset ?? "skill") === "skill" ? "✦ SKILL" : "CLASSIC";
+  const aimStr = (state.aimAssist || "normal").toUpperCase();
   const drawer = activeDrawer(state);
 
   if (state.screen === "menu") {
@@ -1099,12 +1102,13 @@ export function overlayButtons(state) {
       mkBtn("club", 382, 476, 296, 50, `★ TEAM & UPGRADES (${myTeam.short})`),
       mkBtn("start", 690, 476, 268, 50, `▶ VS ${rival.name} (${totalEnds}E)`),
       mkBtn("ruleset", 970, 476, 236, 50, `MODE: ${ruleStr} ◀ ▶`),
-      mkBtn("ends", 74, 540, 174, 42, `ENDS: ${totalEnds} ◀ ▶`),
-      mkBtn("puzzles", 260, 540, 214, 42, `★ PUZZLES (${totalStars}/18★)`),
-      mkBtn("practice", 486, 540, 178, 42, "∞ PRACTICE"),
-      mkBtn("hotseat", 676, 540, 184, 42, "2P HOTSEAT"),
-      mkBtn("mute", 872, 540, 164, 42, state.muted ? "SOUND: OFF" : "SOUND: ON"),
-      mkBtn("help", 1048, 540, 158, 42, "? HOW TO PLAY"),
+      mkBtn("aimAssist", 74, 540, 186, 42, `AIM: ${aimStr} ◀ ▶`),
+      mkBtn("ends", 270, 540, 146, 42, `ENDS: ${totalEnds} ◀ ▶`),
+      mkBtn("puzzles", 426, 540, 192, 42, `★ PUZZLES (${totalStars}/18★)`),
+      mkBtn("practice", 628, 540, 150, 42, "∞ PRACTICE"),
+      mkBtn("hotseat", 788, 540, 152, 42, "2P HOTSEAT"),
+      mkBtn("mute", 950, 540, 138, 42, state.muted ? "SOUND: OFF" : "SOUND: ON"),
+      mkBtn("help", 1098, 540, 108, 42, "? GUIDE"),
     ];
   }
 
@@ -1116,13 +1120,14 @@ export function overlayButtons(state) {
       ["resume", "RESUME", true],
       ["clubFromGame", `★ TEAM & UPGRADES (${state.coins ?? 0} COINS)`],
       ["campaignFromGame", `▶ CAMPAIGN (${Math.min(8, cleared + 1)}/8)`],
+      ["aimAssist", `AIM GUIDE: ${aimStr}   ◀ ▶`],
       ["ruleset", `RULESET: ${ruleStr} MODE   ◀ ▶`],
       ["ends", `MATCH ENDS: ${totalEnds} ENDS   ◀ ▶`],
       ["puzzlesFromGame", "★ ENDGAME PUZZLES (6)"],
       ["mute", state.muted ? "SOUND: OFF" : "SOUND: ON"],
       ["restart", state.mode === "puzzle" ? "RETRY PUZZLE" : "RESTART (NEW RANDOM ICE)"],
       ["quit", "MAIN MENU"],
-    ], 640, 168, 404, 38, 6);
+    ], 640, 162, 404, 35, 5.5);
   }
 
   if (state.showGameOverMenu && state.phase === "matchOver") {

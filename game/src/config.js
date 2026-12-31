@@ -47,17 +47,17 @@ const mkSkill = (id, key, label, cost, phase, desc, sig = false) => ({ id, key, 
 
 export const SKILLS = [
   mkSkill("freeze", "1", "FREEZE", 35, "sliding", "Flash-brake sliding stone (3.6x drag)"),
-  mkSkill("curl", "2", "CURL+", 40, "both", "Eagle-eye line + high-torque curl hook"),
+  mkSkill("curl", "2", "CURL+", 40, "both", "+14% line sight + high-torque curl hook"),
   mkSkill("heavy", "3", "HAMMER", 50, "both", "1.95x heavy granite mass + wide frost"),
 ];
 
 export const PLAYER_TEAMS = [
   {
     id: "aurora", name: "AURORA", short: "AUR", skip: "YOU", title: "Balanced Navigators",
-    passiveDesc: "+12% aim sight · +10 start EN",
+    passiveDesc: "+6% aim sight · +10 start EN",
     color: "#0D9488", dark: "#0F766E", light: "#CCFBF1", glow: "#2DD4BF", hair: "#082F49",
-    sightBonus: 0.12, energyBonus: 10, sweeperSlot: 1,
-    sweeperSkill: mkSkill("eagle", "2", "EAGLE+", 35, "both", "100% full trajectory + 1.72x precision curl", true),
+    sightBonus: 0.06, energyBonus: 10, sweeperSlot: 1,
+    sweeperSkill: mkSkill("eagle", "2", "EAGLE+", 35, "both", "+22% line sight + 1.72x precision curl", true),
   },
   {
     id: "glacier", name: "GLACIER", short: "GLA", skip: "YOU", title: "Storm Sweepers",
@@ -94,7 +94,7 @@ export function teamSkills(state) {
 
 const C5 = [40, 75, 115, 160, 210];
 export const UPGRADES = [
-  { id: "sight", name: "Line Sight", cn: "位置预判", max: 5, costs: C5, desc: "+7% trajectory preview reach per level" },
+  { id: "sight", name: "Line Sight", cn: "位置预判", max: 5, costs: C5, desc: "+8% preview reach & steadier release / lv" },
   { id: "carve", name: "Sweep Carve", cn: "扫冰左右偏移", max: 5, costs: C5, desc: "+22% Q/E lateral steer & wider frost scrub" },
   { id: "brush", name: "Brush Glide", cn: "刷冰续航充能", max: 5, costs: C5, desc: "Longer Space sweep carry & +12% charge" },
   { id: "spirit", name: "Skip Tactics", cn: "战术默契赏金", max: 5, costs: [45, 80, 120, 170, 220], desc: "+8 starting EN & +10% match coin bounty" },
@@ -109,7 +109,8 @@ export function playerMods(state) {
   const t = PLAYER_TEAMS[state?.teamIndex ?? 0] || PLAYER_TEAMS[0], u = state?.upgrades || {};
   const sight = u.sight || 0, carve = u.carve || 0, brush = u.brush || 0, spirit = u.spirit || 0;
   return {
-    sightBonus: (t.sightBonus || 0) + sight * 0.07,
+    sightBonus: (t.sightBonus || 0) + sight * 0.08,
+    wobbleMult: Math.max(0.2, 1 - sight * 0.16),
     carveMult: (t.carveMult || 1) * (1 + carve * 0.22),
     scrubRadius: (t.scrubRadius || 21) + carve * 1.5,
     sweepFriction: Math.max(0.70, SWEEP_FRICTION_CUT - (t.sweepDelta || 0) - brush * 0.025),

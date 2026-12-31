@@ -42,7 +42,7 @@ Open **`★ TEAM & UPGRADES`** in the Clubhouse to switch freely among **4 Curli
 
 | Club | Passive Specialty (All Modes) | Sweeper Signature Skill (Skill Mode) | Tactical Playstyle |
 | :--- | :--- | :--- | :--- |
-| **AURORA** (`极光领航`) | `+12%` aim trajectory sight · `+10` start EN | **`[2] ★EAGLE+`** (`35 EN`, Aim/Slide) — `100%` full-sheet trajectory preview + `1.72×` precision curl (`2.15×` mid-slide hook) | Precision come-around draws & pinpoint button reading |
+| **AURORA** (`极光领航`) | `+6%` aim trajectory sight · `+10` start EN | **`[2] ★EAGLE+`** (`35 EN`, Aim/Slide) — `+22%` trajectory preview reach + `1.72×` precision curl (`2.15×` mid-slide hook) | Precision come-around draws & progressive ice reading |
 | **GLACIER** (`冰川风暴`) | `+25%` brush glide · `+24%` `Q/E` carve · wider `25 px` scrub | **`[1] ★TURBO`** (`35 EN`, Mid-Slide) — Sweeper thermal jet cuts drag to `0.48×` & boosts lateral `Q/E` steer by `2.2×` | Saving light stones & carving dramatic mid-slide lane changes |
 | **VALKYRIE** (`女武神`) | `1.15×` granite stone mass · `+35%` collision energy charge | **`[3] ★QUAKE`** (`45 EN`, Aim/Slide) — `2.25×` heavy granite mass + impact shockwave clears rival frost in a `44 px` blast | Heavy multi-stone take-outs & shattering enemy frost traps |
 | **FJORD** (`峡湾诡旋`) | `+16%` natural curl arc · `+40%` frost-riding energy charge | **`[1] ★DEADPIN`** (`30 EN`, Mid-Slide) — Reverse brush bite (`4.8×` instant braking drag) locks stones dead on the pin | Aggressive frost-highway surfing & surgical freeze draws |
@@ -73,7 +73,7 @@ Battle through **`▶ CAMPAIGN`** — an 8-stage escalating career mixing random
 
 Coins earned from **Campaign stages** (base bounty + score-margin bonus + `+35` first-clear bonus, plus consolation coins even on tough losses), **Tournament Ladder matches**, and **Endgame Puzzle stars (`+25 Coins / ★`)** permanently upgrade **4 Player Abilities** (`Lv 0 → Lv 5`) in the Clubhouse:
 
-- **`Line Sight · 位置预判`** — `+7%` aiming trajectory preview reach per level (up to `+35%`, revealing full curl & stop rings even against Grand Champion Vera).
+- **`Line Sight · 位置预判`** — `+8%` aiming trajectory preview reach & `-16%` release wobble per level (`Lv 0 → Lv 5`), progressively extending your ice read toward the house without spoiling the pin early on.
 - **`Sweep Carve · 扫冰左右偏移`** — `+22%` `Q / E` lateral brush steering force & `+1.5 px` frost-scrubbing brush radius per level.
 - **`Brush Glide · 刷冰续航充能`** — Reduces sweeping friction further per level for longer `Space` carry & `+12%` faster energy charging.
 - **`Skip Tactics · 战术默契赏金`** — `+8 EN` starting match energy & `+10%` coin bounty multiplier per level.
@@ -106,7 +106,7 @@ Coins earned from **Campaign stages** (base bounty + score-margin bonus + `+35` 
 | **Hold `Q` / `E`** *(or Sweep Pad)* | Directional lateral sweeping — carves the sliding stone **Left (`Q`)** or **Right (`E`)** |
 | **`1` / `2` / `3`** *(Skill Mode)* | Arm pre-delivery skills (`CURL+`, `EAGLE+`, `HAMMER`, `QUAKE`) or trigger mid-slide skills (`FREEZE`, `TURBO`, `DEADPIN`) |
 | **Mouse Wheel / Drag Ice / `V`** | Scroll freely along the `3300 px` sheet (`V` jumps Hack ↔ House; `Shift + V` toggles full-sheet overview) |
-| **`H` / `?`** · **`Esc` / `P`** · **`M`** · **`R`** | Open Field Guide (`?`) · Game Menu & Clubhouse (`Esc`) · Mute synthesised WebAudio (`M`) · Restart (`R`) |
+| **`H` / `?`** · **`Esc` / `P`** · **`M`** · **`R`** | Open Field Guide (`?`) · Game Menu (`Esc`, includes **`AIM: NORMAL / PRO / ASSIST`** toggle) · Mute (`M`) · Restart (`R`) |
 
 ---
 

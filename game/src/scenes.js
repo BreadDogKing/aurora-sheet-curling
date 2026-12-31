@@ -15,7 +15,7 @@ function baseState() {
   return {
     phase: "aim", screen: "game", paused: false, menuFocus: 0, menuDrawer: null,
     showGameOverMenu: false, showPuzzleDrawer: false, showHelp: false,
-    mode: "ai", ruleset: "skill", iceType: "pebble", teamIndex: 0,
+    mode: "ai", ruleset: "skill", aimAssist: "normal", iceType: "pebble", teamIndex: 0,
     coins: 185, lastCoinGain: 0, campaignStage: 3, campaignCleared: 3,
     upgrades: { sight: 1, carve: 2, brush: 1, spirit: 1 },
     energy: [74, 62], armedSkill: null,
@@ -66,7 +66,7 @@ export function buildScene(name) {
 
   if (name === "aim") {
     const state = Object.assign(baseState(), {
-      iceType: "pebble", upgrades: { sight: 0, carve: 0, brush: 0, spirit: 0 },
+      aimAssist: "assist", iceType: "pebble", upgrades: { sight: 2, carve: 0, brush: 0, spirit: 0 },
       rivalIndex: 2, end: 5, score: [3, 3], hammer: 0, thrown: 7, turn: 0, phase: "aim",
       endScores: [{ team: 0, points: 2 }, { team: 1, points: 1 }, { team: 0, points: 1 }, { team: 1, points: 2 }],
       stones: placed([[1, -245, 386], [1, -285, 456], [1, 20, 400], [0, -48, 436], [1, 64, 318], [0, -195, 472], [0, 82, 412]]),
