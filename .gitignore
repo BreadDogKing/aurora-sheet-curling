@@ -1,2 +1,11 @@
 out/
 .DS_Store
+node_modules/
+transcripts.tar.gz
+*.tar.gz
+makefun-run.json
+wallet.json
+*keypair*.json
+*.pem
+.env
+.env.*

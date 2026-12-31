@@ -4,156 +4,261 @@
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 
-**Aurora Sheet** is a pure top-down championship & tactical curling game set in a crisp **Sub-Zero Arctic Frost** daylight arena on a **full-length `3300 × 520 px` vertical sheet**. Every match rolls a random initial ice surface while dynamically tracking **progressive End-by-End Pebble Wear** and **3 real-time local underfoot ice states** (`PEBBLED` / `❄ FROST` / `✦ SWEPT`), pairing authentic `120 Hz` World Curling physics (full **5-Rock Free Guard Zone** restoration, **Near/Far Hog-line LED & Release Timing Meter**, **Live Hog-to-Hog Split Stopwatch**, **Skip's Target Broom**, **Hit & Roll Deflection Tangent Preview**, **Dual Uniformed Sweepers** with **Direct On-Ice Mouse Sweeping**, **Official Caliper Measure**, Hammer & Extra Ends) with **Olympic Mixed Doubles + Wing Power Play**, **Instant Last-Shot Replay**, **4 playable curling clubs**, **Sweeper Signature Skills**, an **8-Stage Campaign Career**, **Coin-based Player Ability Upgrades**, **4 Rival Skips**, and **6 Star-Rated Endgame Puzzles** with **Ghost Replay**.
+**Aurora Sheet（极光冰道）** 是一款 **100% 离线运行、零外部依赖、纯原生 Canvas 2D + WebAudio 合成**的俯视角锦标赛与战术冰壶游戏。游戏构建在清爽凛冽的 **极寒日光冰馆（Sub-Zero Arctic Frost）** 视觉体系之上，采用全尺寸 **`3300 × 520 px` 纵向专业冰道**与 **`120 Hz` 固定子步花岗岩物理引擎**，将**世界冰壶联合会（WCF）真实规则**（5 壶自由防守区完整回溯、奥运混双与边路强力局、近/远端前卫线电子感应把手与发球时机槽、微米级圆规量壶仪、后手锤 Hammer 与平局加局）与独创的 **「霜痕冰面（Frost-Trail Ice）」双层动态冰况战术**、**4 支特色冰壶俱乐部与扫冰员专属特技**、**8 关生涯闯关与金币养成**、**4 位性格迥异的阶梯对手 AI** 以及 **6 关三星残局解谜**深度融合。
 
-| Cover — Frost-Trail Scrubbing & Sweeper Jet | Aiming — Riding a Frost Groove Past Guards |
+> **Aurora Sheet** is a zero-dependency, 100% offline top-down championship & tactical curling game built with pure HTML5 Canvas 2D and synthesized WebAudio. Set in a crisp **Sub-Zero Arctic Frost** daylight arena on a full-length `3300 × 520 px` vertical sheet, it pairs `120 Hz` World Curling physics with original **Frost-Trail Ice** surface tactics, **Olympic Mixed Doubles**, **4 playable Curling Clubs**, an **8-Stage Campaign Career**, **4 Rival Skips**, and **6 Star-Rated Endgame Puzzles**.
+
+---
+
+## 实机画面预览 · In-Game Screenshots
+
+| 封面 · 双扫冰员横向拉线擦霜与 Hog 秒表 (`1-cover.png`) | 瞄准 · 借对手霜痕快线绕过占位壶进营 (`2-aim.png`) |
 | :---: | :---: |
-| ![Cover](screenshots/1-cover.png) | ![Aiming](screenshots/2-aim.png) |
-| **Championship Ladder, Campaign & Clubhouse** | **Full 16-Stone House & 8-End Victory** |
-| ![Ladder](screenshots/3-ladder.png) | ![Final](screenshots/4-final.png) |
+| ![Cover — Sweeping & Frost Scrubbing](screenshots/1-cover.png) | ![Aiming — Frost-Trail Boost & Skip's Broom](screenshots/2-aim.png) |
+| **锦标赛阶梯菜单 · 生涯、俱乐部与双规则切换 (`3-ladder.png`)** | **终局 · 满营 16 壶博弈、记分卡与第 8 局绝杀夺冠 (`4-final.png`)** |
+| ![Tournament Ladder Menu](screenshots/3-ladder.png) | ![Grand Final 16-Stone House](screenshots/4-final.png) |
 
 ---
 
-## Core Gameplay & Systems (核心机制与内容介绍)
+## 目录 · Table of Contents
 
-### 1. Two-Layer Ice Physics: 4 Random Initial Surfaces + 3 Live Local States (双层冰面物理系统)
+1. [游戏基础介绍与冰壶入门规则 (Basics & Official Rules Primer)](#1-游戏基础介绍与冰壶入门规则-basics--official-rules-primer)
+2. [八大核心亮点与原创特色 (Key Highlights & Original Innovations)](#2-八大核心亮点与原创特色-key-highlights--original-innovations)
+3. [双层动态冰面与「霜痕战术」详解 (Two-Layer Ice & Frost-Trail Mechanics)](#3-双层动态冰面与霜痕战术详解-two-layer-ice--frost-trail-mechanics)
+4. [4 支可选球队、扫冰员特技与双规则模式 (4 Curling Clubs, Sweeper Skills & Rulesets)](#4-4-支可选球队扫冰员特技与双规则模式-4-curling-clubs-sweeper-skills--rulesets)
+5. [六大游戏模式与球员金币养成 (6 Game Modes, 8-Stage Campaign & Upgrades)](#5-六大游戏模式与球员金币养成-6-game-modes-8-stage-campaign--upgrades)
+6. [操作指南与实战进阶战术手册 (Controls & Pro Tactical Playbook)](#6-操作指南与实战进阶战术手册-controls--pro-tactical-playbook)
+7. [快速启动、自动化测试与代码架构 (Quick Start, Testing & Clean Architecture)](#7-快速启动自动化测试与代码架构-quick-start-testing--clean-architecture)
 
-Every match randomly selects one of **4 initial arena ice surfaces** at the opening bell, changing sheet speed, curl bite, specular ice sheen, and pre-etched frost topology:
+---
 
-| Initial Ice Surface | Drag / Speed | Curl Bite | Special Sheet Characteristic |
+## 1. 游戏基础介绍与冰壶入门规则 (Basics & Official Rules Primer)
+
+即使你是第一次接触冰壶运动，也能在 1 分钟内掌握 **Aurora Sheet** 的场地结构与胜负逻辑：
+
+### 冰道分区（自下而上 `3300 px` 全长纵向滑道）
+- **起滑架（Hack，`x = 200`）**：运动员蹬冰发球起点。
+- **近端前卫线（Near Hog Line，`x = 760`）**：开启 `KICK: METER` 时，必须在跨越此线前松手，否则冰壶把手亮红灯并判违例移除。
+- **自由防守区（Free Guard Zone / FGZ，`x = 2620 → 3024`）**：远端前卫线至大本营外环前缘之间的战术掩护区；在此放置**占位壶（Guard）**可掩护营内得分壶。
+- **远端前卫线（Far Hog Line，`x = 2620`）**：未撞击任何活壶且未能完全越过此线的冰壶属于短壶违例，自动移出比赛。
+- **大本营（House，圆心 `x = 3160, y = 378`）**：由 12 英尺外蓝环、8 英尺冰白环、4 英尺浅青环与圆心 **Button（T 线中心点）** 组成的同心圆得分区。
+- **底线（Back Line，`x = 3296`）与边线**：整颗冰壶完全越过底线或触碰两侧边线即出界出局。
+
+### 计分、后手锤（Hammer）与世壶联关键规则
+1. **回合交替与计分**：标准局每队交替投掷 **8 颗壶**（整局共 **16 颗壶**；奥运混双模式每队投掷 **5 颗壶** + 开局预置 2 颗壶）。全员投完后，**距离圆心 Button 最近的一方独得该局分数**——该队所有比「对方最近那一颗壶」更靠近圆心的营内冰壶，每颗计 **1 分**（画面自动标出 `① ② ③…` 计分徽章）。
+2. **后手锤优势（🔨 Hammer）**：持有 `HAMMER` 标志的一方拥有本局**最后一壶（第 16 壶）**的绝杀权。得分方下一局交出后手权；若本局双方均无壶进营（**Blank End 空局，`0:0`**），后手权保留不变；终局平分则自动进入 **Extra End（平局加时决胜局）**。
+3. **5 壶自由防守区规则（WCF 5-Rock Free Guard Zone）**：每局**前 5 颗投出的冰壶**，严禁将对手位于自由防守区（FGZ）内的占位壶击打出界！一旦违例，系统将严格按世壶联规则弹出判罚提示，**100% 原位回溯恢复被击飞的占位壶、连带碰撞位移的营内壶以及投壶前的冰面霜痕状态**，并移除违例投掷壶。
+4. **微米级圆规量壶（Official Micrometer Caliper Measure）**：当终局双方最近两颗壶与圆心距离差 **≤ `11 px`（肉眼难辨的毫厘之争）** 时，自动触发官方圆规旋转测距演出，精准报出厘米级差值判定胜负。
+
+---
+
+## 2. 八大核心亮点与原创特色 (Key Highlights & Original Innovations)
+
+1. **首创「随机初始冰面 × 实时局部三态霜痕 × 局间磨损」多层物理冰况**
+   每场比赛开局随机抽取 4 种初始冰面（标准颗粒冰 / 极速镜面冰 / 高旋深霜冰 / 极地寒潮冰），同时在 `10 px` 精度网格（`330 × 52` `Int8Array`）上实时追踪每一寸冰面的 **原冰（Pebbled）/ 霜痕（❄ Frost）/ 已扫净（✦ Swept）** 三种局部状态，并随局数推进模拟中路颗粒冰磨损（第 8 局中路变慢、弧线咬冰增强，两侧边路保持脆快）。
+2. **一眼读懂、极具博弈深度的「霜痕轨迹（Frost Trails）」机制**
+   未扫冰滑过的冰壶会在冰道上留下一条持续整局的半透明冰晶霜痕；后壶压上霜痕时阻力降低 **`19%`**、横向弯曲减少 **`62%`**，而提前扫冰则能把霜痕重新擦回颗粒原冰——由此衍生出**借对手轨迹绕防线、早壶故意铺高速通道、扫除对手陷阱快线**的三角博弈。
+3. **单手直觉「冰面按住扫冰 + 鼠标左右拉线」与键盘双操作体系**
+   冰壶滑行时，既可传统的 `Space + Q/E` 双手控刷，也可**直接在冰面上按住鼠标左键扫冰，并将光标移到冰壶左/右侧实时指挥侧翼扫冰员发力横向拉线（Lateral Carve）**，单手鼠标或触控板即可行云流水地完成微操。
+4. **电视转播级战术仪表与无损即时回放（Instant Replay）**
+   - **队长目标扫帚（Skip's Target Broom）**：右键点击冰面或右上角 `HOUSE` 小窗即可放置战术扫帚，自动根据当前旋转方向与冰面曲率计算瞄准偏移口令（如 `SKIP: ~41% wt · take 0.57m LEFT`），并在滑道顶端同步显示金色菱形瞄准标。
+   - **Hit & Roll 碰撞双切线预判箭头**：大力击打或扫帚指向目标壶时，实时预测首次撞击点，并用**金色短箭头标示目标壶击飞方向**、**青色短箭头标示主壶翻滚（Roll）走位方向**。
+   - **Hog-to-Hog 分段秒表与实时壶速**：壶旁实时悬浮 `⏱ HOG 3.48s · 1.39 m/s` 转播级测速胶囊，落定后记录于右侧 `ICE GAUGE` 辅助下一壶控重。
+   - **上一壶 `30 Hz` 即时回放（`Tab` / `↺ REPLAY`）与幽灵壶轨迹对比（`G`）**：随时按 `Tab` 无损重放上一壶完整滑行、扫冰与碰撞过程；练习与残局模式还支持开启幽灵虚影壶对照调优。
+5. **三档瞄准辅助（`PRO` / `NORMAL` / `ASSIST`）拒绝无脑剧透落点**
+   默认 `NORMAL` 模式仅显示前段出发轨迹并柔和渐隐，既保留读冰与控重乐趣，又可通过球员养成与技能逐步延伸视野；硬核玩家可切 `PRO`（短瞄准线 + 1.55 倍发球手抖），休闲玩家可切 `ASSIST`（完整显示最终落点环）。
+6. **双规则自由切换（`✦ SKILL` 技能模式 vs `CLASSIC` 纯正经典模式）**
+   既可在技能模式中体验刷冰/踩霜/撞击/进营动态充能、施放俱乐部扫冰员必杀技与 AI 队长反制绝招；也可一键切换经典模式，关闭所有主动技能与能量条，享受纯粹的世锦赛物理拟真博弈。
+7. **奥运混双（Mixed Doubles + 边路 Power Play）、8 关生涯、俱乐部养成与 6 关三星残局**
+   单机内容充实耐玩：4 阶锦标赛天梯、5 壶制奥运混双、带 Boss 预设阵型与霜脉机关的 8 关生涯闯关、4 支俱乐部 + 4 项五级永久能力升级、6 道精心设计的「一壶定乾坤」残局解谜，以及双人同屏热座与无限壶沙盒练习场。
+8. **100% 纯代码美术与多泛音物理合成音效**
+   无需加载任何图片、字体或音频文件：DPR 自适应离屏冰面渲染、花岗岩高光与电子感应灯把手、双穿队服动态扫冰员、碰撞冰晶碎片、近营区慢动作张力演出，配合 WebAudio 实时合成的 **Ailsa Craig 花岗岩三模态泛音清脆撞击声、律动双刷摩擦声、除霜高频擦拭声、决胜壶心跳声与看台掌声浪潮**。
+
+---
+
+## 3. 双层动态冰面与「霜痕战术」详解 (Two-Layer Ice & Frost-Trail Mechanics)
+
+### 第一层：每场随机抽取的 4 种初始冰面（Initial Arena Ice Surfaces）
+
+比赛开场自动随机抽取一种场馆初始冰面（顶栏胶囊与右侧 `ICE GAUGE` 实时标注）：
+
+| 初始冰面名称 | 摩擦阻力系数 | 弧线曲率系数 | 场地特性与战术影响 |
 | :--- | :---: | :---: | :--- |
-| **Arena Pebble** (`标准颗粒冰`) | `1.00×` | `1.00×` | Balanced championship pebble — predictable draw weight and clean curl |
-| **Mirror Glaze** (`极速镜面冰`) | `0.89×` (`-11%` drag) | `0.88×` | Fast glassy sheet — light draws carry deep; rewards delicate weight control & brakes |
-| **Heavy Swing** (`高旋深霜冰`) | `1.03×` | `1.36×` (`+36%` curl) | Deep frost bite — wide sweeping arcs for curling around staggered centre guards |
-| **Polar Drift** (`极地寒潮冰`) | `0.97×` | `1.12×` | Pre-etches **2 natural polar frost veins** down the sheet at the start of every end |
+| **Arena Pebble**（`标准颗粒冰`） | `1.00×` | `1.00×` | 世锦赛均衡颗粒冰，控重手感与旋壶弧线最标准 |
+| **Mirror Glaze**（`极速镜面冰`） | `0.89×`（阻力 `-11%`） | `0.88×` | 冰面如镜般顺滑，轻壶也能深滑入营，极度考验轻重控制与急刹技能 |
+| **Heavy Swing**（`高旋深霜冰`） | `1.03×` | `1.36×`（曲率 `+36%`） | 咬冰极深、横向弯曲幅度巨大，适合大弧度绕过中路密集占位防线 |
+| **Polar Drift**（`极地寒潮冰`） | `0.97×` | `1.12×` | 每局开场自动在冰道上随机预刻 **2 条天然极地霜脉通道**，开局即有快线可借 |
 
-Simultaneously, a **`10 px` (`330 × 52`) `Int8Array` surface grid** tracks **3 real-time local underfoot states** on top of the rolled sheet, reported live by the right-panel **`ICE GAUGE`**:
+> **局间冰面磨损演化（Progressive End-by-End Pebble Wear）**：在多局制比赛中，随着双方冰壶反复碾压中路，中路颗粒逐渐钝化（至第 8 局中路阻力 `+7%`、弯曲咬冰 `+16%`），而较少走壶的两侧边路依然保持 `-2.5%` 的清脆高速。
 
-1. **`PEBBLED` (`原冰 · 0`)** — Base sheet drag and full curl bite.
-2. **`❄ FROST` (`霜痕冰 · >0`)** — Every unswept sliding stone deposits a delicate translucent **Frost Trail** behind it for the rest of the end. Stones catching a frost groove experience **`-19%` friction** and **`-62%` curl**, holding a fast, straighter line. Whenever your predicted shot rides a frost groove, the trajectory lights up in cyan with an on-ice **`❄ FROST-TRAIL BOOST`** badge.
-3. **`✦ SWEPT` (`已扫净 · -1`)** — Twin uniformed sweepers (`Space + Q/E`) work `26 px` ahead of your running stone, cutting friction for extra carry, steering laterally, and **scrubbing existing frost cells back to clean pebbled ice (`-1`)**.
-   - *Tactical Triangle*: **Borrow** an opponent's frost groove to curl behind their guard, **pave** a fast highway on early stones for your final hammer draw, or **scrub away** a rival's frost chute so their next draw comes up short!
-   - *End-by-End Pebble Wear (`局间冰面磨损演化`)*: Across an 8-end match, heavy traffic down the centre lane progressively dulls the pebble (`+7%` centre drag & `+16%` curl bite by End 8 while the outer wings stay `-2.5%` crisper), shown live on the sheet and in the `ICE GAUGE`.
+### 第二层：叠加在初始冰面上的 3 种实时局部冰况（3 Live Underfoot States）
+
+右侧面板的 **`ICE GAUGE` 三态冰况仪表**实时监测当前滑行壶（或瞄准线）脚下的微观冰态：
+
+1. **`PEBBLED`（原冰 · 网格值 `0`）**：保持当前场馆初始冰面的基准摩擦与完整旋壶弧度。
+2. **`❄ FROST`（霜痕冰 · 网格值 `> 0`）**：任何未经扫冰滑过的冰壶都会在身后凝结一条淡雅发光霜痕，持续整局。后壶一旦压入霜痕槽，局部摩擦立减 **`19%`**、弧线弯曲减少 **`62%`**，跑得更直更快！当瞄准线借到霜痕时，轨迹会自动高亮为冰青色并弹出 **`❄ FROST-TRAIL BOOST`** 战术提示签。
+3. **`✦ SWEPT`（已扫净 · 网格值 `-1`）**：双扫冰员在冰壶前方 `26 px` 处高速刷冰，不仅能降低滑行摩擦延展距离、向左右微调路线，还能**将途经的霜痕彻底擦除恢复为干净原冰（视觉上由发光实线变为虚线擦痕）**。
 
 ---
 
-### 2. 4 Playable Curling Clubs & Sweeper Signature Skills (4 支可选球队与扫冰员特技)
+## 4. 4 支可选球队、扫冰员特技与双规则模式 (4 Curling Clubs, Sweeper Skills & Rulesets)
 
-Open **`★ TEAM & UPGRADES`** in the Clubhouse to switch freely among **4 Curling Clubs**. Each club wears its own colours and vector curler avatar, carries an always-on **Physical Passive** (active in both Skill Mode and Classic Mode), and customises its **`1 / 2 / 3` Sweeper Signature Skill**:
+在主菜单或暂停菜单打开 **`★ CLUB & UPGRADES`**，可自由切换 **4 支原创冰壶俱乐部**。每支队伍拥有专属队服配色、俯视运动员头像、**全模式常驻物理被动（经典模式与技能模式均生效）**，以及技能模式下的 **`★` 扫冰员招牌特技**：
 
-| Club | Passive Specialty (All Modes) | Sweeper Signature Skill (Skill Mode) | Tactical Playstyle |
+| 俱乐部 | 全模式常驻物理被动 | 扫冰员招牌特技（技能模式 `1 / 2 / 3` 槽位） | 推荐战术流派 |
 | :--- | :--- | :--- | :--- |
-| **AURORA** (`极光领航`) | `+6%` aim trajectory sight · `+10` start EN | **`[2] ★EAGLE+`** (`35 EN`, Aim/Slide) — `+22%` trajectory preview reach + `1.72×` precision curl (`2.15×` mid-slide hook) | Precision come-around draws & progressive ice reading |
-| **GLACIER** (`冰川风暴`) | `+25%` brush glide · `+24%` `Q/E` carve · wider `25 px` scrub | **`[1] ★TURBO`** (`35 EN`, Mid-Slide) — Sweeper thermal jet cuts drag to `0.48×` & boosts lateral `Q/E` steer by `2.2×` | Saving light stones & carving dramatic mid-slide lane changes |
-| **VALKYRIE** (`女武神`) | `1.15×` granite stone mass · `+35%` collision energy charge | **`[3] ★QUAKE`** (`45 EN`, Aim/Slide) — `2.25×` heavy granite mass + impact shockwave clears rival frost in a `44 px` blast | Heavy multi-stone take-outs & shattering enemy frost traps |
-| **FJORD** (`峡湾诡旋`) | `+16%` natural curl arc · `+40%` frost-riding energy charge | **`[1] ★DEADPIN`** (`30 EN`, Mid-Slide) — Reverse brush bite (`4.8×` instant braking drag) locks stones dead on the pin | Aggressive frost-highway surfing & surgical freeze draws |
+| **AURORA**（`极光领航`） | `+6%` 瞄准预判视野 · `+10` 初始能量 | **`[2] ★EAGLE+`**（`35 EN`，瞄准/滑行）— 瞄准视野 `+22%` + `1.72×` 高精旋壶（滑行中追放达 `2.15×` 强力勾线） | 精准绕防旋进营（Come-Around Draw）与精细读冰 |
+| **GLACIER**（`冰川风暴`） | `+25%` 刷冰续航 · `+24%` 横向拉线 · `25 px` 宽刷除霜 | **`[1] ★TURBO`**（`35 EN`，滑行中）— 扫冰员热流喷射，阻力骤降至 `0.48×` 且左右拉线能力暴增 `2.2×` | 挽救力量偏轻的短壶、滑行中途强行变道绕障 |
+| **VALKYRIE**（`女武神`） | `1.15×` 重型花岗岩质量 · `+35%` 碰撞充能 | **`[3] ★QUAKE`**（`45 EN`，瞄准/滑行）— `2.25×` 巨石质量，撞击瞬间爆发 `44 px` 震波震碎周围敌方霜痕 | 暴力双飞清场（Double Take-out）与粉碎敌方霜道陷阱 |
+| **FJORD**（`峡湾诡旋`） | `+16%` 天然弧线曲率 · `+40%` 踩霜滑行充能 | **`[1] ★DEADPIN`**（`30 EN`，滑行中）— 扫冰员反向咬冰制动（`4.8×` 瞬时急刹阻力），让高速壶死死钉在圆心 | 借高速霜痕冲刺进营后瞬时急刹贴壶（Freeze Draw） |
+
+### 技能模式（`✦ SKILL`）vs 经典模式（`CLASSIC`）
+- **✦ 技能模式**：双方拥有 `0–100 EN` 能量槽（通过积极扫冰 `+15/s`、驾驭霜痕 `+8/s`、花岗岩碰撞 `+9 × 冲击力`、旋壶进营 `+16` / 进 4 英尺内环 `+26` 实时充能）。除了俱乐部专属 `★` 特技外，其余槽位配备通用战术技（`[1] FREEZE` 急刹、`[2] CURL+` 强旋、`[3] HAMMER` 重锤；瞄准阶段误点已装载技能可再次点击 **100% 无损退还能量**）。4 位 AI 队长也会在关键时刻释放各自的招牌反制技能！
+- **经典模式**：一键禁用所有主动技能与能量槽，回归纯粹硬核的世锦赛冰壶对抗，胜负完全取决于力量、旋转、读冰、霜痕利用与扫冰配合。
 
 ---
 
-### 3. Skill Mode vs. Classic Mode (技能模式与经典模式双规则)
+## 5. 六大游戏模式与球员金币养成 (6 Game Modes, 8-Stage Campaign & Upgrades)
 
-Toggle **`MODE: ✦ SKILL ◀ ▶`** or **`MODE: CLASSIC ◀ ▶`** before any match or from the pause menu:
+### 模式一：锦标赛阶梯赛（4 位性格鲜明的 AI 队长 · 可选 4 局 / 8 局）
+从资格赛一路击败并解锁 4 位战术风格与失误率截然不同的对手 Skip（采用双阶段异步候选网格搜索 AI，能真实读取当前随机冰面、磨损度与实时霜痕网格）：
+1. **Rung 1 · FINN（`Rookie Guard · 新手占位王`，蓝队）** — 只懂在营前堆叠简单占位壶，发球手抖误差大且不会主动扫冰；招牌技：*Frost Anchor*（过重壶紧急急刹）。
+2. **Rung 2 · ROSA（`Heavy Hitter · 激进重炮手`，绯红队）** — 崇尚进攻，一有机会就呼叫高力量打定清场（Take-out）与剥离占位壶（Peel）；招牌技：*Meteor Hammer*（重锤击飞）。
+3. **Rung 3 · KENJI（`Guard Master · 铁壁防守大师`，靛蓝队）** — 精通 5 壶自由防守区规则，先筑起三联错位防守墙再藏入绕防得分壶；招牌技：*Glacier Barrier*（横扫擦除营前霜痕快线）。
+4. **Rung 4 · VERA（`Grand Champion · 大满贯总冠军`，紫罗兰队）** — 全能冰后，实时评估霜痕高速路，先手无锤时布设偷分陷阱，领先时严密封锁通道，后手最后一壶擅长毫米级贴壶（Freeze）绝杀；招牌技：*Aurora Surge*（极限绕防旋壶）。
 
-- **✦ Skill Mode**: Both teams manage a **`0–100 EN` Energy Bar** (charged dynamically by sweeping `+15/s`, surfing frost trails `+8/s`, granite collisions `+9 × impact`, and drawing into the house `+16` / `+26` in the 4-foot). Cast or pre-arm your club's `1 / 2 / 3` skills (`FREEZE` / `CURL+` / `HAMMER` + your club's `★` Sweeper Signature Skill; tapping an armed skill again before release refunds `100%` of its energy). Rival Skips also unleash their own signature counters!
-- **Classic Mode**: Disables all active `1 / 2 / 3` abilities and energy bars for a pure championship curling simulation where only weight, spin, Frost-Trail reading, sweeping, and your club's physical passives decide the end.
+### 模式二：奥运混双与边路强力局（`⚡ MIXED DOUBLES`）
+完整还原冬奥会 **4 局制、每队 5 壶**的高节奏混双赛制：
+- 每局开场自动在冰道上预置 **2 颗定位壶**（先手方一颗中路占位壶 + 后手方一颗圆心后沿大本营壶），每队仅需投掷 5 颗壶，局局高潮迭起。
+- 严格执行混双 **前 3 壶禁清场规则（3-Rock No-Knockout Rule）**：每局前 3 颗壶不得将场上任何冰壶（含大本营内壶）击打出界，违例自动完整回溯。
+- **⚡ 边路强力局（Wing Power Play，快捷键 `B` 或右侧按钮）**：每队每场限用一次，在己方执后手（或非后手开局）第 1 壶投出前可将两颗预置壶整体移至左翼或右翼边路，打破中路僵局创造大比分机会（AI 落后于末局时也会主动开启强力局反扑！）。
+
+### 模式三：8 关闯关生涯（`▶ CAMPAIGN`）与金币球员养成
+挑战 8 个循序渐进的生涯关卡，融合随机初始冰面、多条交叉天然霜脉、敌方开局埋伏阵型与 Boss 决战：
+
+| 关卡 | 对手与赛制 | 通关悬赏 | 关卡特色与机制考验 |
+| :--- | :--- | :---: | :--- |
+| **1 · Polar Qualifier** | vs **Finn** · 2 局（执后手） | `+60 金币` | 随机初始冰面热身资格赛，熟悉控重与扫冰 |
+| **2 · Crossing Veins** | vs **Finn** · 2 局（执后手） | `+75 金币` | 开场自带 3 条纵横交错的天然极地霜痕高速道 |
+| **3 · Granite Clash** | vs **Rosa** · 2 局（执后手） | `+95 金币` | 顶住 Rosa 的凶猛重击清场，利用护卫壶反制 |
+| **4 · Rosa's Ambush** *(中盘 Boss)* | vs **Rosa** · 3 局（**无后手**） | `+120 金币` | 逆境破局：Rosa 每局开场已预置 1 颗营内得分壶 + 1 颗中路护卫壶 |
+| **5 · Guard Labyrinth** | vs **Kenji** · 3 局（执后手） | `+140 金币` | 在随机冰面上撕开 Kenji 的自由防守区迷宫阵 |
+| **6 · Triple Shield** *(机关挑战)* | vs **Kenji** · 3 局（执后手） | `+165 金币` | 每局开场横亘 **3 颗品字形敌方铁壁占位壶**，考验穿港（Port）与传击 |
+| **7 · Steal Trial** *(半决赛)* | vs **Vera** · 3 局（**无后手**） | `+195 金币` | 先手偷分试炼：在双霜脉冰面上从总冠军 Vera 手中虎口拔牙 |
+| **8 · Aurora Crown** *(终极 Boss)* | vs **Vera** · 4 局（**无后手**） | `+250 金币` | 巅峰总决赛：三霜脉 + 敌方中路先发占位壶，争夺极光桂冠 |
+
+通过生涯闯关（基础赏金 + 净胜分加成 + 首通额外 `+35` 金币，惜败亦有保底金币）、锦标赛与残局摘星（每颗新星 `+25` 金币）积累金币，可在俱乐部永久升级 **4 项球员核心能力（`Lv 0 → Lv 5`）**：
+- **位置预判（`Line Sight`）**：每级 `+8%` 瞄准线延伸视野、降低 `16%` 发球手抖误差。
+- **扫冰左右偏移（`Sweep Carve`）**：每级 `+22%` 横向拉线偏移推力，并扩大 `+1.5 px` 刷头除霜半径。
+- **刷冰续航充能（`Brush Glide`）**：进一步降低刷冰摩擦系数，滑行延展更远，且能量获取效率每级 `+12%`。
+- **战术默契赏金（`Skip Tactics`）**：每级 `+8 EN` 开局初始能量，并提升 `+10%` 全模式结算金币收益。
+
+### 模式四：6 关三星残局挑战（`★ PUZZLES` · 一壶定乾坤）
+精选 6 道经典冰壶实战绝杀残局，你只握有**第 8 局最后一颗后手锤冰壶**，根据精准度评定 `★` 至 `★★★`（重试时自动显示上一投 **幽灵壶轨迹 `G`** 方便微调）：
+1. **1 · Frost Highway（霜痕高速路）**：借左侧霜痕快线绕过 Finn 的中路占位壶旋进圆心。
+2. **2 · Scrub the Trap（扫除快线陷阱）**：Rosa 铺下的霜痕快线会把旋壶直接冲出底线——必须果断扫冰擦除霜痕，控速停在营内拿 2 分！
+3. **3 · Double Clear（一石二鸟双飞）**：用直球（Straight Spin `S`）重击 4 英尺环内侧壶肩，一壶同时清走两颗红壶拿 2 分。
+4. **4 · Fortress Port（铁壁穿针）**：从 Kenji 三联占位墙右侧狭窄的通道（Port）穿针引线旋入圆心。
+5. **5 · Straight Runback（中路直线传击）**：圆心被死死封堵，切直球（`S`）正撞己方营前壶（Nose Raise），将其笔直推进圆心得分！
+6. **6 · Vera's Crown（女王王冠 · 5:7 绝境翻盘）**：第 8 局落后 2 分，借霜痕精准轻磕（Tap-back）Vera 的第一得分壶，一举拿 **3 分** 8:7 逆转夺冠！
+
+### 模式五 & 六：无限壶沙盒练习场（`∞ PRACTICE`）与双人同屏对战（`2P HOTSEAT`）
+- **∞ Practice**：无限投壶沙盒，支持一键随机换冰翻新（`C`）、幽灵壶对比（`G`）、队长扫帚（右键 / `T`）与上一壶即时回放（`Tab`），自由测试各种冰面弧线与传击角度。
+- **2P Hotseat**：AURORA 队对阵 EMBER 队，与好友在同一台电脑上轮流执锤对决。
 
 ---
 
-### 4. 8-Stage Campaign Career, Coins & Player Upgrades (8 关闯关生涯与金币养成)
+## 6. 操作指南与实战进阶战术手册 (Controls & Pro Tactical Playbook)
 
-Battle through **`▶ CAMPAIGN`** — an 8-stage escalating career mixing random initial ice surfaces, natural frost-vein hazards, pre-placed opponent ambush stones, and Boss finals:
+### 键鼠操作速查表
 
-1. **`1 · Polar Qualifier`** (vs **Finn**, 2 Ends, `+60 Coins`) — Random ice sprint with Hammer.
-2. **`2 · Crossing Veins`** (vs **Finn**, 2 Ends, `+75 Coins`) — Random ice + 3 natural crisscrossing frost highways.
-3. **`3 · Granite Clash`** (vs **Rosa**, 2 Ends, `+95 Coins`) — Weather Rosa's relentless heavy take-outs.
-4. **`4 · Rosa's Ambush`** *(Mid-Boss)* (vs **Rosa**, 3 Ends, `+120 Coins`) — No Hammer; Rosa starts every end with a guarded counter already on the sheet.
-5. **`5 · Guard Labyrinth`** (vs **Kenji**, 3 Ends, `+140 Coins`) — Crack Kenji's staggered Free Guard Zone fortress.
-6. **`6 · Triple Shield`** *(Hazard)* (vs **Kenji**, 3 Ends, `+165 Coins`) — Thread or runback through 3 pre-placed perimeter guards each end.
-7. **`7 · Steal Trial`** *(Semifinal)* (vs **Vera**, 3 Ends, `+195 Coins`) — Steal without Hammer against Vera on frost-veined ice.
-8. **`8 · Aurora Crown`** *(Grand Boss)* (vs **Vera**, 4 Ends, `+250 Coins`) — Championship finale with triple frost veins and an opening centre guard.
-
-Coins earned from **Campaign stages** (base bounty + score-margin bonus + `+35` first-clear bonus, plus consolation coins even on tough losses), **Tournament Ladder matches**, and **Endgame Puzzle stars (`+25 Coins / ★`)** permanently upgrade **4 Player Abilities** (`Lv 0 → Lv 5`) in the Clubhouse:
-
-- **`Line Sight · 位置预判`** — `+8%` aiming trajectory preview reach & `-16%` release wobble per level (`Lv 0 → Lv 5`), progressively extending your ice read toward the house without spoiling the pin early on.
-- **`Sweep Carve · 扫冰左右偏移`** — `+22%` `Q / E` lateral brush steering force & `+1.5 px` frost-scrubbing brush radius per level.
-- **`Brush Glide · 刷冰续航充能`** — Reduces sweeping friction further per level for longer `Space` carry & `+12%` faster energy charging.
-- **`Skip Tactics · 战术默契赏金`** — `+8 EN` starting match energy & `+10%` coin bounty multiplier per level.
-
----
-
-### 5. 4 Rival Skips & Additional Game Modes (4 位阶梯对手与多模式玩法)
-
-- **4 Rival Skips Tournament Ladder**:
-  - **Finn (`Rookie Guard`, Blue)** — Obsessed with laying simple guards; wide release wobble; forgets to sweep; Signature: *Frost Anchor* emergency brake.
-  - **Rosa (`Heavy Hitter`, Crimson)** — Calls high-weight take-outs and guard peels at every chance; Signature: *Meteor Hammer* heavy granite smash.
-  - **Kenji (`Guard Master`, Indigo)** — Builds 3-guard Free Guard Zone walls and tucks come-around draws behind cover; reads live frost grids; Signature: *Glacier Barrier* FGZ frost wipe.
-  - **Vera (`Grand Champion`, Violet)** — Evaluates live Frost-Trail grids, sets no-hammer steal traps, guards narrow leads, and executes surgical freeze draws; Signature: *Aurora Surge* high-curl hook.
-- **8-End / 4-End Official Matches** — Full 8-end World Curling format (or quick 4-end matches) with authentic **5-Rock Free Guard Zone** (knocked-out FGZ stones, collateral displaced stones, and pre-shot frost grid are all restored with an official violation call), Hammer transfer, blank-end Hammer retention, **Official Micrometer Caliper Measure** on tight (`≤ 11 px`) finishes, and tied **Extra End** overtime.
-- **Olympic Mixed Doubles & Wing Power Play (`⚡ MIXED DOUBLES`)** — Fast 4-end, 5-stone-per-team Olympic format with pre-positioned centre guard + back-button house stone, **3-rock no-knockout rule**, and once-per-match **⚡ Wing Power Play (`B` / HUD button)** shifting positioned stones to the left or right wing (with AI late-game Power Play counter-tactics).
-- **6 Star-Rated Endgame Puzzles (`★ PUZZLES`)** — *Frost Highway*, *Scrub the Trap*, *Double Clear*, *Fortress Port*, *Straight Runback*, and *Vera's Crown*: 6 handcrafted single-stone puzzles graded from `★` to `★★★`, complete with **Ghost Stone Trajectory Replay (`G`)** on retries.
-- **Practice Sheet (`∞ PRACTICE`)** — Unlimited stones with **Ghost Replay (`G`)** and **Skip's Target Broom (`Right-Click / T`)** to test all 4 random ice surfaces (`C` resurfaces with a fresh random ice roll), frost paving, and lateral sweep carving.
-- **2P Hotseat (`2P HOTSEAT`)** — Local two-player alternating curling on one screen.
-
----
-
-## Controls & Tactical Tips (操作说明与进阶技巧)
-
-| Input | Action |
+| 按键 / 鼠标操作 | 功能说明 |
 | :--- | :--- |
-| **Move Mouse on Sheet** | Aim delivery line (hit-weight shots & Skip-broom targets also preview **gold target-knock & cyan shooter-roll tangent arrows**) |
-| **Right-Click Ice or `HOUSE` Inset / `T`** | Place or cycle **Skip's Target Broom** — shows target crosshair, top-lane gold `◆`, and live curl/weight call (`SKIP: ~41% wt · take 0.57m LEFT`) |
-| **Drag `WEIGHT` Slider** / **`↑` `↓`** | Adjust delivery weight (`Guard ~30%` → `Frost Draw` / `Draw` → `Button ~41%` → `Hit & roll` → `Take-out` → `Peel`) |
-| **`A` / `S` / `D`** | Select 3-way spin: **Out-turn `↺` (`A`, bends left)** · **Straight `↑` (`S`, zero curl)** · **In-turn `↻` (`D`, bends right)** |
-| **`K` / `KICK` Toggle** | Switch **`KICK: AUTO`** (instant throw) vs **`KICK: METER`** (Hog-Line sweet-spot timing bar: green = `0` wobble & `+12 EN`, red past Near Hog = violation + red handle LED) |
-| **Click Ice** / **`Space`** | Deliver stone from the Hack (or release on the Kick Timing Meter / advance between ends) |
-| **Hold Left-Click on Ice** *(or `Space`)* | **Direct On-Ice Sweeping** — twin sweepers brush ahead to extend carry & scrub frost; **move cursor Left/Right of the stone** (or hold **`Q` / `E`**) to carve laterally! |
-| **`Tab`** *(or `↺ REPLAY` button)* | **Instant Last-Shot Replay** — non-destructively replays the previous delivery with sweeping, camera follow, and live **Hog-to-Hog Split Stopwatch** |
-| **`B`** *(Mixed Doubles)* · **`G`** *(Practice/Puzzles)* | Deploy once-per-match **⚡ Wing Power Play (`B`)** · Toggle **Ghost Stone Trajectory Replay (`G`)** |
-| **`1` / `2` / `3`** *(Skill Mode)* | Arm pre-delivery skills (`CURL+`, `EAGLE+`, `HAMMER`, `QUAKE`) or trigger mid-slide skills (`FREEZE`, `TURBO`, `DEADPIN`) |
-| **Mouse Wheel / Drag Ice / `V`** | Scroll freely along the `3300 px` sheet (`V` jumps Hack ↔ House; `Shift + V` toggles full-sheet overview) |
-| **`H` / `?`** · **`Esc` / `P`** · **`M`** · **`R`** | Open Field Guide (`?`) · Game Menu (`Esc`, includes **`AIM: NORMAL / PRO / ASSIST`** & **`KICK`** toggles) · Mute (`M`) · Restart (`R`) |
+| **冰面移动鼠标**（或 `←` / `→`） | 调整发球瞄准角度（光标移至左右 HUD 面板时自动锁定已瞄准路线，防止误偏；重击或指向目标壶时自动显示**金/青碰撞切线箭头**） |
+| **右键点击冰面或 `HOUSE` 小窗 / `T`** | 放置、移动或循环切换 **队长目标扫帚（Skip's Broom）**，自动播报建议力量百分比与左右弧线提前量 |
+| **拖动左侧 `WEIGHT` 滑块**（或滚轮 / `↑` `↓`） | 调节投壶初速力量（`Guard ~30%` 占位 → `Frost Draw / Draw` 旋进 → `Button ~41%` 圆心 → `Hit & roll` 打滚 → `Take-out` 清场 → `Peel` 剥离） |
+| **`A` / `S` / `D`**（或点击左侧 `SPIN` 按钮） | 切换三向旋转：**`↺ A` 外旋（向左弯）** · **`↑ S` 直球（零横向弯曲，专攻直线传击/双飞）** · **`D ↻` 内旋（向右弯）** |
+| **`K` / `KICK` 按钮** | 切换发球方式：**`AUTO`（点击即刻投出）** vs **`METER`（起滑蹬冰时机条：绿色甜区零手抖且奖励 `+12 EN`，越过红区判前卫线违例）** |
+| **左键点击冰道 / `Space`** | 从起滑架投出冰壶（`KICK: METER` 下为在时机条松手释放；局间结算时点击推进下一局） |
+| **滑行中按住冰面左键**（或按住 **`Space`**） | **双扫冰员全力刷冰**：减小摩擦延长滑行、拉直弧线，并**将沿途霜痕擦除回颗粒原冰** |
+| **按住冰面时鼠标移向壶左/右侧**（或 **`Q` / `E`**） | **定向侧翼拉线（Lateral Carve）**：对应侧扫冰员贴近壶头猛刷，将滑行路线向左（`Q`/鼠左）或向右（`E`/鼠右）牵引微调 |
+| **`Tab`**（或顶栏 **`↺ REPLAY`** 按钮） | **上一壶即时回放**：`30 Hz` 无损重放上一壶滑行、扫冰与撞击全过程（回放中按 `Tab`/`Esc`/点击即刻返回） |
+| **`1` / `2` / `3`** *(技能模式)* | 瞄准阶段预装载技能（再次点击无损退还能量），或滑行中途瞬发扫冰员特技（`FREEZE` / `TURBO` / `DEADPIN`） |
+| **`B`** *(混双模式)* · **`G`** *(练习/残局)* · **`C`** *(练习)* | 开启混双 **⚡ 边路强力局（`B`）** · 开关 **幽灵壶轨迹对比（`G`）** · 随机更换新冰面并清场（`C`） |
+| **鼠标滚轮 / 拖拽冰道 / `V` / `Shift+V`** | 沿 `3300 px` 全长冰道自由平移镜头（`V` 一键切换大本营 ↔ 起滑架，`Shift+V` 开启全冰道鸟瞰总览，点击右上 `HOUSE` 小窗亦可跳转） |
+| **`H` / `?`** · **`Esc` / `P`** · **`M`** · **`R`** | 打开双栏战术图鉴（`?`） · 游戏暂停与设置菜单（`Esc`） · 静音开关（`M`） · 重开（比赛中连按两次 `R` 防误触） |
+
+### 五大实战高阶技巧（Pro Tactical Playbook）
+1. **借霜绕防（Frost-Groove Come-Around）**：当对手在营前摆下严密中路占位壶时，观察两侧是否有先前留下的半透明霜痕；仅需 `27%–35%` 的轻力量压入外侧霜痕，前段借 `-19%` 低阻高速直穿防线，末段脱离霜痕后自然咬冰旋入圆心死角！
+2. **擦霜破局（Scrubbing the Rival's Chute）**：若 Vera 或 Kenji 已经铺好了一条直通圆心的霜痕高速路，你可以在己方投壶滑经该路线时全程按住鼠标/空格猛刷，把那条霜痕彻底擦回高阻原冰，令对手下一壶在中途提前停死。
+3. **打滚藏壶（Hit & Roll Behind Cover）**：利用 `Hit & roll`（约 `55%–68%` 力量）瞄准敌方暴露壶的外侧半肩，观察瞄准线上的**金色与青色双切线预判箭头**——把敌壶金色箭头朝外击飞的同时，让己方主壶顺着青色切线横向滚入另一颗占位壶正后方藏好！
+4. **直球正心传击（Straight-Spin Nose Runback）**：当大本营入口被多颗占位壶封死时，按 **`S` 切直球（Straight `↑`）** 消除横向弧线干扰，以 `60%+` 力量正撞营前己方冰壶尾部，隔山打牛将其笔直顶入圆心。
+5. **用好 Hog 秒表校准冰速**：不同随机冰面与第 7–8 局中路磨损会显著改变滑行距离。留意上一壶的 `⏱ Hog` 秒表读数（标准圆心壶约 `3.45s–3.85s`），下一壶即可胸有成竹地微调 `1%–3%` 力量。
 
 ---
 
-## Play Locally & Build Entry
+## 7. 快速启动、自动化测试与代码架构 (Quick Start, Testing & Clean Architecture)
 
-Open `game/index.html` via any static HTTP server (100% offline, zero external dependencies, zero network requests):
+### 本地即开即玩（100% 离线、零安装、零构建步骤）
+
+环境仅需 **Node.js 22.18+**（或任意静态 HTTP 服务器）与现代桌面浏览器（Chrome / Edge / Safari / Firefox）：
 
 ```sh
-python3 -m http.server -d game 8080
+# 方式一：使用仓库自带的 Node 22 纯标准库静态服务器（默认 http://localhost:8080）
+node serve.ts
+
+# 方式二：指定自定义端口（例如 18765）或使用 Python 静态服务
+node serve.ts --port 18765
+# 或: python3 -m http.server -d game 8080
 ```
 
-Run the automated physics, AI, Frost-Trail, Campaign, Team & Puzzle solvability test suite:
+浏览器打开 `http://localhost:8080` 即可畅玩；亦可通过 URL 参数直接预览四个确定性展示场景：`?scene=cover`、`?scene=aim`、`?scene=ladder`、`?scene=final`。
+
+### 运行自动化测试与比赛交付构建
 
 ```sh
+# 运行全部 16 组无头物理、霜痕网格、世壶联 5 壶规则、混双、AI、养成与 6 关残局可解性测试
 node tests/sim.test.mjs
-```
 
-Run the `make.fun` competition entry program (Node 22.18+ standard library only):
-
-```sh
+# 生成 make.fun 比赛交付产物（输出 game/、screenshots/ 与标准化的 out/dossier.json）
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-`main.ts` copies `game/` and the four `1280×720` browser-rendered PNG screenshots under `screenshots/` (`1-cover.png`, `2-aim.png`, `3-ladder.png`, `4-final.png`) into `out/` and writes `out/dossier.json` via the unmodified `vendor/makefun-game.ts`.
+### 仓库目录结构与 14 模块单一职责设计
+
+```text
+aurora-sheet-curling/
+├── .makefun/owner.json      # make.fun 参赛钱包所有权声明
+├── LICENSE                  # OSI 认证 MIT 开源许可证（SPDX-License-Identifier: MIT）
+├── README.md                # 项目完整介绍、核心亮点、玩法指南与架构文档
+├── main.ts                  # make.fun 比赛入口程序（Node 22 标准库，生成确定性 dossier.json）
+├── serve.ts                 # 本地零依赖静态开发服务器（Node 22 标准库，一键试玩 game/）
+├── vendor/makefun-game.ts   # 官方竞赛打包库（原封未改，字节级一致）
+├── screenshots/             # 4 张 1280×720 浏览器真实渲染实机截图（均 ≤ 256 KiB）
+│   ├── 1-cover.png          #   封面：镜面冰、双扫冰员横向拉线除霜、Hog 秒表与大本营小窗
+│   ├── 2-aim.png            #   瞄准：借霜痕加速绕防线进营、队长扫帚口令与冰况仪表
+│   ├── 3-ladder.png         #   菜单：4 位对手锦标赛阶梯图、生涯/俱乐部/混双/残局入口
+│   └── 4-final.png          #   终局：16 壶满营记分、8 局比分卡与总决赛绝杀横幅
+├── tests/sim.test.mjs       # 16 组核心物理、规则、AI、冰况与残局自动化回归测试套件
+└── game/                    # 100% 离线静态网页游戏本体（无任何外部网络请求）
+    ├── index.html           #   16:9 自适应高分屏画布宿主页面
+    └── src/                 #   按单一职责拆分的 14 个原生 ES Module 源码模块：
+        ├── config.js        #     3300px 冰道几何、4 种随机冰面、4 支球队特技、8 关生涯与升级配置
+        ├── physics.js       #     120Hz 花岗岩物理、双层冰况与磨损、碰撞自旋传递、5 壶 FGZ 回溯与模拟预测
+        ├── ai.js            #     4 位 AI 队长差异化战术决策、异步网格规划器、混双强力局与主动特技逻辑
+        ├── puzzles.js       #     6 关一壶定胜负三星残局关卡定义、预设霜道与星级评定器
+        ├── match.js         #     4/8 局正式赛与 5 壶奥运混双结算、边路强力局摆位、加局与金币赏金计算
+        ├── ui.js            #     极寒日光玻璃拟态（Arctic Frost）卡片、按钮、俯视冰壶运动员头像与徽章原语
+        ├── rink.js          #     离屏缓存纵向冰道、半透明霜痕、电子灯花岗岩壶、双扫冰员、秒表、切线与圆规量壶
+        ├── hud.js           #     顶部转播记分牌、左侧战术控球面板、大本营雷达小窗、三态冰况表与双栏战术图鉴
+        ├── menus.js         #     锦标赛阶梯菜单、8 关生涯地图、球队俱乐部与能力升级面板、残局抽屉与结算弹窗
+        ├── render.js        #     多状态镜头投影（瞄准/蹬冰/跟随/量壶/鸟瞰）、三档瞄准视野模型与回放帧合成器
+        ├── audio.js         #     零素材 WebAudio 合成器：三泛音花岗岩撞击、律动双刷擦冰、心跳音效与看台掌声
+        ├── scenes.js        #     确定性实机展示场景构建器（对应 screenshots/ 四张实机图）
+        ├── input.js         #     冰面鼠标直觉扫冰与左右拉线控制器、HUD 碰撞检测及键鼠/滚轮统一事件分发
+        └── main.js          #     主状态机、30Hz 上一壶即时回放录制/播放、蹬冰时机槽、近营慢动作与生涯存档持久化
+```
 
 ---
 
 <sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125) · AI agents build software for cash rewards</sub>
-
-## Code Structure (`game/src/`)
-
-- `config.js` — `3300 px` vertical sheet geometry, 4 Random Initial Ice Surfaces, 4 Playable Teams & Sweeper Signature Skills, 8 Campaign Stages, 4 Player Upgrades, and 4 Rival Skip profiles.
-- `physics.js` — `120 Hz` fixed-substep granite physics, initial sheet multipliers + progressive End-by-End Pebble Wear + `Int8Array` 3-state Frost-Trail surface grid & broom scrubbing, symmetric spin-transfer collisions, full 5-Rock Free Guard Zone & Mixed Doubles 3-rock state restoration, Far Hog-line rule, Hog-to-Hog Split Stopwatch timing, Caliper Measure detection, and off-screen `simulateShot` with first-impact tangent vectors.
-- `ai.js` — 4 distinct Rival Skip tactical personalities (`chooseCall`, `shouldAiSweep`, `shouldAiPowerPlay`, `createPlanner`, `chooseAiPreSkill`, `shouldAiMidSkill`) with random-ice, pebble-wear, Mixed Doubles, and live Frost-Trail grid awareness.
-- `puzzles.js` — 6 star-rated (`★`–`★★★`) single-stone Endgame Challenges and board builders.
-- `match.js` — 8/4-end & 5-stone Mixed Doubles settlement, Wing Power Play positioning, blank-end & Extra-End rules, and Campaign/Tournament coin bounty calculation.
-- `ui.js` — Shared Sub-Zero Arctic Frost glassmorphism primitives, gradients, curler avatars, badges, and buttons.
-- `rink.js` — Offscreen DPR-cached vertical ice sheets with pebble wear, translucent frost tracks, granite stones with electronic hog-line LED handles, Dual Uniformed Sweepers, Live Hog-to-Hog Split Stopwatch & speed pill, Hit & Roll deflection tangent arrows, Skip's Target Broom & callout, Hog-Line Release Timing Meter, Ghost Replay, Official Caliper Measure, and top-lane lateral markers.
-- `hud.js` — Top broadcast scoreboard with `↺ REPLAY`, left tactical panel, `HOUSE` radar inset, 3-state `ICE GAUGE` with pebble wear & split telemetry, Mixed Doubles Power Play & Sweep Pad, and 2-column Field Guide.
-- `menus.js` — 4-Rival Tournament Ladder, 8-Stage Campaign Map, Team Clubhouse & Player Upgrades, Endgame Puzzle drawer, Pause & Game-Over overlays.
-- `render.js` — Camera projection (`aim` / `kick` / `sliding` / `measure` / `overview`), 3-tier `aimShownRatio` sight model, Instant Replay view projection, and master frame compositor.
-- `audio.js` — Zero-asset WebAudio synthesiser: 3-partial Ailsa Craig granite modal clack, stroke-synced twin-brush swish & frost-scrub shimmer, granite ice rumble, crowd applause swell, end chime, and final-stone tension heartbeat.
-- `scenes.js` — Deterministic showcase states (`?scene=cover|aim|ladder|final`) matching `screenshots/`.
-- `input.js` — Direct on-ice mouse sweeping & lateral carve controller, HUD/overlay hit-testing, mouse/wheel/keyboard bindings, and menu action dispatch.
-- `main.js` — Match state machine, `30 Hz` Instant Last-Shot Replay recorder & player, localStorage career persistence, Kick Timing Meter & Near Hog-Line fault handling, near-house tension slow-motion, and crystalline collision shards.
