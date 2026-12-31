@@ -25,6 +25,7 @@ import {
   overlayButtons, topLaneMarkers, worldToScreen,
 } from "../game/src/render.js";
 import { buildScene } from "../game/src/scenes.js";
+import { hitTestHudButton, updateIceMouseSweep } from "../game/src/input.js";
 
 // 1. Long-sheet geometry & 8-end default.
 assert.equal(DEFAULT_ENDS, 8, "8-end official match is default");
@@ -419,6 +420,52 @@ assert.equal(UPGRADES.length, 4, "4 upgradeable player stats");
   const mIds = new Set(overlayButtons({ screen: "menu", unlockedRivals: 2 }).map((b) => b.id));
   assert.ok(mIds.has("doubles") && mIds.has("releaseMode"), "Title menu exposes Mixed Doubles and Kick Release Timing toggle");
   assert.ok(hudIds.has("kickToggle") && hudIds.has("powerPlay"), "HUD exposes Kick Timing toggle and Mixed Doubles Power Play button");
+}
+
+// 16. Hit-and-Roll Collision Tangent Preview, Hog-to-Hog Split Stopwatch, Direct On-Ice Mouse Sweep,
+//     Instant Replay HUD gating & Screenshot Weight/Line-Bend Calibration.
+{
+  // (a) simulateShot reports firstHit tangent vectors on collision and null on open draw:
+  const openSim = simulateShot([], 0, 980, 1);
+  assert.equal(openSim.firstHit, null, "Open draw has no firstHit tangent");
+  const target = makeStone(1, HOUSE.x - 140, HOUSE.y + 16);
+  const hitSim = simulateShot([target], 0, 1085, 0);
+  assert.ok(hitSim.firstHit, "Hit shot records firstHit collision preview");
+  assert.ok(hitSim.firstHit.tvx > 120 && hitSim.firstHit.tvy > 40, "Angled hit drives target forward and right");
+  assert.ok(hitSim.firstHit.svx > 40 && hitSim.firstHit.svy < -20, "Angled hit rolls shooter to the opposite side");
+
+  // (b) stepStones records realistic slideTime, nearHogAt, and hogSplit (~3.0-4.4 s):
+  const timed = runSlide(0, 988, 1);
+  assert.ok(timed.nearHogAt > 0.4 && timed.nearHogAt < 1.0, `Realistic back-to-near-hog time: ${timed.nearHogAt.toFixed(2)}s`);
+  assert.ok(timed.hogSplit > 2.8 && timed.hogSplit < 4.5, `Realistic hog-to-hog split stopwatch: ${timed.hogSplit.toFixed(2)}s`);
+  assert.ok(timed.slideTime > timed.hogSplit + 0.8, `Total slide time exceeds hog split: ${timed.slideTime.toFixed(2)}s`);
+
+  // (c) Direct on-ice mouse sweeping carves Left (-1), Straight (0), and Right (+1):
+  const runner = makeStone(0, HOUSE.x - 200, HOUSE.y);
+  const stSlide = { phase: "sliding", running: runner, camera: { x: HOUSE_CAM_X, mode: "follow", overview: false } };
+  const rq = worldToScreen(stSlide, runner.x, runner.y);
+  const swIn = { space: false, q: false, e: false, ms: null, ice: true };
+  updateIceMouseSweep(stSlide, { x: rq.x - 42, y: rq.y }, swIn);
+  assert.equal(swIn.ms, -1, "Dragging cursor left of stone carves LEFT (-1)");
+  updateIceMouseSweep(stSlide, { x: rq.x + 6, y: rq.y }, swIn);
+  assert.equal(swIn.ms, 0, "Keeping cursor aligned over stone sweeps straight (0)");
+  updateIceMouseSweep(stSlide, { x: rq.x + 42, y: rq.y }, swIn);
+  assert.equal(swIn.ms, 1, "Dragging cursor right of stone carves RIGHT (+1)");
+
+  // (d) Replay HUD button is gated on lastReplay and hidden mid-slide:
+  const repBox = BUTTONS.find((b) => b.id === "replay");
+  const repPt = { x: repBox.x + 10, y: repBox.y + 10 };
+  assert.equal(hitTestHudButton({ phase: "aim", mode: "ai", ruleset: "skill", powerPlayUsed: [false, false], lastReplay: null }, repPt), undefined);
+  assert.equal(hitTestHudButton({ phase: "sliding", mode: "ai", ruleset: "skill", powerPlayUsed: [false, false], lastReplay: { frames: [1] } }, repPt), undefined);
+  assert.equal(hitTestHudButton({ phase: "aim", mode: "ai", ruleset: "skill", powerPlayUsed: [false, false], lastReplay: { frames: [1] } }, repPt)?.id, "replay");
+
+  // (e) Showcase scenes match shot weight & visibly bend swept trail:
+  const cov = buildScene("cover"), fin = buildScene("final");
+  assert.equal(weightLabel(cov.aim.power), "Button", "Cover scene weight matches Button draw");
+  assert.equal(weightLabel(fin.aim.power), "Button", "Final scene weight matches End 8 hammer draw");
+  assert.ok(cov.running.hogSplit > 3.0, "Cover scene displays live Hog-to-Hog split stopwatch");
+  const midTrail = cov.running.trail[45], endTrail = cov.running.trail[91];
+  assert.ok(endTrail.y > midTrail.y + 12, "Cover scene swept trail visibly bends around the guard");
 }
 
 console.log("all sim checks passed");

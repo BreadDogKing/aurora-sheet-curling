@@ -22,15 +22,9 @@ export function settleEnd({ stones, score, hammer, end, totalEnds = DEFAULT_ENDS
 }
 
 export function computeMatchCoins(s, won, fc = false) {
-  const mult = playerMods(s).coinMult || 1, mg = Math.max(0, (s.score?.[0] || 0) - (s.score?.[1] || 0));
-  if (s.mode === "campaign") {
-    const st = CAMPAIGN_STAGES[s.campaignStage ?? 0] || CAMPAIGN_STAGES[0];
-    return Math.round((won ? st.bounty + mg * 18 + (fc ? 35 : 0) : 25 + (s.score?.[0] || 0) * 8) * mult);
-  }
-  if (s.mode === "ai" || s.mode === "doubles") {
-    return Math.round((won ? (s.mode === "doubles" ? 48 : 55) + (s.rivalIndex || 0) * 18 + mg * 12 : 16 + (s.score?.[0] || 0) * 6) * mult);
-  }
-  return 0;
+  const mult = playerMods(s).coinMult || 1, s0 = s.score?.[0] || 0, mg = Math.max(0, s0 - (s.score?.[1] || 0));
+  if (s.mode === "campaign") return Math.round((won ? (CAMPAIGN_STAGES[s.campaignStage ?? 0] || CAMPAIGN_STAGES[0]).bounty + mg * 18 + (fc ? 35 : 0) : 25 + s0 * 8) * mult);
+  return s.mode === "ai" || s.mode === "doubles" ? Math.round((won ? (s.mode === "doubles" ? 48 : 55) + (s.rivalIndex || 0) * 18 + mg * 12 : 16 + s0 * 6) * mult) : 0;
 }
 
 export const turnLabel = (m, t, s = null) => m === "2p" ? `${teamInfo(s, t).name} (Player ${t + 1})` : m === "practice" ? "Practice" : m === "puzzle" ? "Final Hammer" : t === 0 ? "You" : teamInfo(s, t).name;

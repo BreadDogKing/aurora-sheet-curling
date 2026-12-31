@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 
-**Aurora Sheet** is a pure top-down championship & tactical curling game set in a crisp **Sub-Zero Arctic Frost** daylight arena on a **full-length `3300 × 520 px` vertical sheet**. Every match rolls a random initial ice surface while dynamically tracking **progressive End-by-End Pebble Wear** and **3 real-time local underfoot ice states** (`PEBBLED` / `❄ FROST` / `✦ SWEPT`), pairing authentic `120 Hz` World Curling physics (full **5-Rock Free Guard Zone** restoration, **Near/Far Hog-line LED & Release Timing Meter**, **Skip's Target Broom**, **Dual Uniformed Sweepers**, **Official Caliper Measure**, Hammer & Extra Ends) with **Olympic Mixed Doubles + Wing Power Play**, **4 playable curling clubs**, **Sweeper Signature Skills**, an **8-Stage Campaign Career**, **Coin-based Player Ability Upgrades**, **4 Rival Skips**, and **6 Star-Rated Endgame Puzzles** with **Ghost Replay**.
+**Aurora Sheet** is a pure top-down championship & tactical curling game set in a crisp **Sub-Zero Arctic Frost** daylight arena on a **full-length `3300 × 520 px` vertical sheet**. Every match rolls a random initial ice surface while dynamically tracking **progressive End-by-End Pebble Wear** and **3 real-time local underfoot ice states** (`PEBBLED` / `❄ FROST` / `✦ SWEPT`), pairing authentic `120 Hz` World Curling physics (full **5-Rock Free Guard Zone** restoration, **Near/Far Hog-line LED & Release Timing Meter**, **Live Hog-to-Hog Split Stopwatch**, **Skip's Target Broom**, **Hit & Roll Deflection Tangent Preview**, **Dual Uniformed Sweepers** with **Direct On-Ice Mouse Sweeping**, **Official Caliper Measure**, Hammer & Extra Ends) with **Olympic Mixed Doubles + Wing Power Play**, **Instant Last-Shot Replay**, **4 playable curling clubs**, **Sweeper Signature Skills**, an **8-Stage Campaign Career**, **Coin-based Player Ability Upgrades**, **4 Rival Skips**, and **6 Star-Rated Endgame Puzzles** with **Ghost Replay**.
 
 | Cover — Frost-Trail Scrubbing & Sweeper Jet | Aiming — Riding a Frost Groove Past Guards |
 | :---: | :---: |
@@ -100,14 +100,14 @@ Coins earned from **Campaign stages** (base bounty + score-margin bonus + `+35` 
 
 | Input | Action |
 | :--- | :--- |
-| **Move Mouse on Sheet** | Aim delivery line (moving the cursor onto left/right HUD panels locks your aimed angle safely) |
+| **Move Mouse on Sheet** | Aim delivery line (hit-weight shots & Skip-broom targets also preview **gold target-knock & cyan shooter-roll tangent arrows**) |
 | **Right-Click Ice or `HOUSE` Inset / `T`** | Place or cycle **Skip's Target Broom** — shows target crosshair, top-lane gold `◆`, and live curl/weight call (`SKIP: ~41% wt · take 0.57m LEFT`) |
-| **Drag `WEIGHT` Slider** / **`↑` `↓`** | Adjust delivery weight (`Guard ~30%` → `Draw` → `Button ~41%` → `Hit & roll` → `Take-out` → `Peel`) |
+| **Drag `WEIGHT` Slider** / **`↑` `↓`** | Adjust delivery weight (`Guard ~30%` → `Frost Draw` / `Draw` → `Button ~41%` → `Hit & roll` → `Take-out` → `Peel`) |
 | **`A` / `S` / `D`** | Select 3-way spin: **Out-turn `↺` (`A`, bends left)** · **Straight `↑` (`S`, zero curl)** · **In-turn `↻` (`D`, bends right)** |
 | **`K` / `KICK` Toggle** | Switch **`KICK: AUTO`** (instant throw) vs **`KICK: METER`** (Hog-Line sweet-spot timing bar: green = `0` wobble & `+12 EN`, red past Near Hog = violation + red handle LED) |
 | **Click Ice** / **`Space`** | Deliver stone from the Hack (or release on the Kick Timing Meter / advance between ends) |
-| **Hold `Space`** *(mid-slide)* | Twin uniformed sweepers brush ahead — extends glide, straightens curl, and **scrubs frost trails back to pebble** |
-| **Hold `Q` / `E`** *(or Sweep Pad)* | Directional lateral sweeping — active flank sweeper surges to carve **Left (`Q`)** or **Right (`E`)** |
+| **Hold Left-Click on Ice** *(or `Space`)* | **Direct On-Ice Sweeping** — twin sweepers brush ahead to extend carry & scrub frost; **move cursor Left/Right of the stone** (or hold **`Q` / `E`**) to carve laterally! |
+| **`Tab`** *(or `↺ REPLAY` button)* | **Instant Last-Shot Replay** — non-destructively replays the previous delivery with sweeping, camera follow, and live **Hog-to-Hog Split Stopwatch** |
 | **`B`** *(Mixed Doubles)* · **`G`** *(Practice/Puzzles)* | Deploy once-per-match **⚡ Wing Power Play (`B`)** · Toggle **Ghost Stone Trajectory Replay (`G`)** |
 | **`1` / `2` / `3`** *(Skill Mode)* | Arm pre-delivery skills (`CURL+`, `EAGLE+`, `HAMMER`, `QUAKE`) or trigger mid-slide skills (`FREEZE`, `TURBO`, `DEADPIN`) |
 | **Mouse Wheel / Drag Ice / `V`** | Scroll freely along the `3300 px` sheet (`V` jumps Hack ↔ House; `Shift + V` toggles full-sheet overview) |
@@ -144,15 +144,16 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ## Code Structure (`game/src/`)
 
 - `config.js` — `3300 px` vertical sheet geometry, 4 Random Initial Ice Surfaces, 4 Playable Teams & Sweeper Signature Skills, 8 Campaign Stages, 4 Player Upgrades, and 4 Rival Skip profiles.
-- `physics.js` — `120 Hz` fixed-substep granite physics, initial sheet multipliers + progressive End-by-End Pebble Wear + `Int8Array` 3-state Frost-Trail surface grid & broom scrubbing, symmetric spin-transfer collisions, full 5-Rock Free Guard Zone & Mixed Doubles 3-rock state restoration, Far Hog-line rule, Caliper Measure detection, and off-screen `simulateShot`.
+- `physics.js` — `120 Hz` fixed-substep granite physics, initial sheet multipliers + progressive End-by-End Pebble Wear + `Int8Array` 3-state Frost-Trail surface grid & broom scrubbing, symmetric spin-transfer collisions, full 5-Rock Free Guard Zone & Mixed Doubles 3-rock state restoration, Far Hog-line rule, Hog-to-Hog Split Stopwatch timing, Caliper Measure detection, and off-screen `simulateShot` with first-impact tangent vectors.
 - `ai.js` — 4 distinct Rival Skip tactical personalities (`chooseCall`, `shouldAiSweep`, `shouldAiPowerPlay`, `createPlanner`, `chooseAiPreSkill`, `shouldAiMidSkill`) with random-ice, pebble-wear, Mixed Doubles, and live Frost-Trail grid awareness.
 - `puzzles.js` — 6 star-rated (`★`–`★★★`) single-stone Endgame Challenges and board builders.
 - `match.js` — 8/4-end & 5-stone Mixed Doubles settlement, Wing Power Play positioning, blank-end & Extra-End rules, and Campaign/Tournament coin bounty calculation.
 - `ui.js` — Shared Sub-Zero Arctic Frost glassmorphism primitives, gradients, curler avatars, badges, and buttons.
-- `rink.js` — Offscreen DPR-cached vertical ice sheets with pebble wear, translucent frost tracks, granite stones with electronic hog-line LED handles, Dual Uniformed Sweepers, Skip's Target Broom & callout, Hog-Line Release Timing Meter, Ghost Replay, Official Caliper Measure, and top-lane lateral markers.
-- `hud.js` — Top broadcast scoreboard, left tactical panel, `HOUSE` radar inset, 3-state `ICE GAUGE` with pebble wear, Mixed Doubles Power Play & Sweep Pad, and 2-column Field Guide.
+- `rink.js` — Offscreen DPR-cached vertical ice sheets with pebble wear, translucent frost tracks, granite stones with electronic hog-line LED handles, Dual Uniformed Sweepers, Live Hog-to-Hog Split Stopwatch & speed pill, Hit & Roll deflection tangent arrows, Skip's Target Broom & callout, Hog-Line Release Timing Meter, Ghost Replay, Official Caliper Measure, and top-lane lateral markers.
+- `hud.js` — Top broadcast scoreboard with `↺ REPLAY`, left tactical panel, `HOUSE` radar inset, 3-state `ICE GAUGE` with pebble wear & split telemetry, Mixed Doubles Power Play & Sweep Pad, and 2-column Field Guide.
 - `menus.js` — 4-Rival Tournament Ladder, 8-Stage Campaign Map, Team Clubhouse & Player Upgrades, Endgame Puzzle drawer, Pause & Game-Over overlays.
-- `render.js` — Camera projection (`aim` / `kick` / `sliding` / `measure` / `overview`), 3-tier `aimShownRatio` sight model, and master frame compositor.
-- `audio.js` — Zero-asset WebAudio synthesiser: granite ice rumble, broom swish, stone collision clack, end chime, and final-stone tension heartbeat.
+- `render.js` — Camera projection (`aim` / `kick` / `sliding` / `measure` / `overview`), 3-tier `aimShownRatio` sight model, Instant Replay view projection, and master frame compositor.
+- `audio.js` — Zero-asset WebAudio synthesiser: 3-partial Ailsa Craig granite modal clack, stroke-synced twin-brush swish & frost-scrub shimmer, granite ice rumble, crowd applause swell, end chime, and final-stone tension heartbeat.
 - `scenes.js` — Deterministic showcase states (`?scene=cover|aim|ladder|final`) matching `screenshots/`.
-- `main.js` — Game loop, localStorage career persistence, Kick Timing Meter & Near Hog-Line fault handling, Skip's Broom & Ghost controls, near-house tension slow-motion, crystalline collision shards, and unified mouse/keyboard input.
+- `input.js` — Direct on-ice mouse sweeping & lateral carve controller, HUD/overlay hit-testing, mouse/wheel/keyboard bindings, and menu action dispatch.
+- `main.js` — Match state machine, `30 Hz` Instant Last-Shot Replay recorder & player, localStorage career persistence, Kick Timing Meter & Near Hog-Line fault handling, near-house tension slow-motion, and crystalline collision shards.
