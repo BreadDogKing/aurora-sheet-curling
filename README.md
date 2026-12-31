@@ -1,91 +1,149 @@
-# Aurora Sheet — Curling
+# Aurora Sheet — Frost-Trail Ice, 8 Ends, 4 Rival Skips, Endgame Puzzles
 
 [![make.fun · best-curling-game-20261228-2125](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/BreadDogKing/aurora-sheet-curling/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 
-A complete curling match in an **icy frost arena** — deep glacial navy,
-frosted-glass panels, aurora ribbons and snow — on a **vertical sheet**
-(house at the top, hack below): skip AURORA against the EMBER AI, or play
-two-player hotseat on one mouse — 4 ends, 8 stones each. Little curlers
-deliver, sweep and skip; the **camera stays pinned while you aim** and only follows the stone once it is sliding, up the long sheet, while
-a house inset and the scoreboard stay on screen (V toggles full-sheet
-overview).
-Stones slide, curl and collide; sweeping carries the stone farther and
-holds the line straighter, as on real ice. Hammer, hog line, free guard
-zone, extra end and real curling scoring included.
+**Aurora Sheet** is a pure top-down championship & tactical curling game set in a crisp **Sub-Zero Arctic Frost** daylight arena on a **full-length `3300 × 520 px` vertical sheet**. Every match rolls a random initial ice surface while dynamically tracking **3 real-time local underfoot ice states** (`PEBBLED` / `❄ FROST` / `✦ SWEPT`), pairing authentic `120 Hz` curling physics (5-rock Free Guard Zone, Hog-line violations, 3-way spin, directional sweeping, Hammer & Extra Ends) with **4 playable curling clubs**, **Sweeper Signature Skills**, an **8-Stage Campaign Career**, **Coin-based Player Ability Upgrades**, **4 Rival Skips**, and **6 Star-Rated Endgame Puzzles**.
 
-## Play
+| Cover — Frost-Trail Scrubbing & Sweeper Jet | Aiming — Riding a Frost Groove Past Guards |
+| :---: | :---: |
+| ![Cover](screenshots/1-cover.png) | ![Aiming](screenshots/2-aim.png) |
+| **Championship Ladder, Campaign & Clubhouse** | **Full 16-Stone House & 8-End Victory** |
+| ![Ladder](screenshots/3-ladder.png) | ![Final](screenshots/4-final.png) |
 
-Open `game/index.html` in a desktop browser (no network needed), or serve the
-folder: `python3 -m http.server -d game 8080`.
+---
 
-A bold frost-glass **title menu** opens first: Play vs AI, 2P hotseat,
-difficulty (Rookie/Club/Pro), How to play, and sound on/off — navigate with
-↑↓ + Enter, mouse, or touch. **Esc / P** (or the PAUSE button) pauses
-mid-match (resume / restart / quit to menu); the final whistle brings a
-rematch / quit-to-menu screen. **?** or **H** reopens the how-to panel.
+## Core Gameplay & Systems (核心机制与内容介绍)
 
-- Mouse: aim line · Wheel / ↑ ↓: weight · A / D: in-turn / out-turn spin
-- The dotted line is the **curl path** — it predicts which way the stone bends
-- Click or Space: deliver
-- **Hold Space, the SWEEP button, or the sheet** (mouse or touch) while
-  the stone slides: two sweepers run alongside, brushes oscillating in
-  front of the stone throwing ice spray. Brushing carries it farther and
-  holds it straighter — release and it bites and curls. **Q / E** (or the
-  SWEEP LEFT / RIGHT buttons) brush one side of the path: directional
-  sweeping drifts the stone gently toward the brushed side. When and where
-  you brush is the skill.
-- **V** or View button: camera follows the stone / full-sheet overview
-- **Mode** button: vs AI, or **2P hotseat** — Player 1 is AURORA,
-  Player 2 is EMBER, same controls, pass the mouse each stone
-- R: restart (press twice to confirm) · 1/2/3: difficulty vs AI · M: mute
-- On-screen buttons for help, turn, mode, level, mute, restart and sweeping
+### 1. Two-Layer Ice Physics: 4 Random Initial Surfaces + 3 Live Local States (双层冰面物理系统)
 
-## Run the entry program
+Every match randomly selects one of **4 initial arena ice surfaces** at the opening bell, changing sheet speed, curl bite, specular ice sheen, and pre-etched frost topology:
+
+| Initial Ice Surface | Drag / Speed | Curl Bite | Special Sheet Characteristic |
+| :--- | :---: | :---: | :--- |
+| **Arena Pebble** (`标准颗粒冰`) | `1.00×` | `1.00×` | Balanced championship pebble — predictable draw weight and clean curl |
+| **Mirror Glaze** (`极速镜面冰`) | `0.89×` (`-11%` drag) | `0.88×` | Fast glassy sheet — light draws carry deep; rewards delicate weight control & brakes |
+| **Heavy Swing** (`高旋深霜冰`) | `1.03×` | `1.36×` (`+36%` curl) | Deep frost bite — wide sweeping arcs for curling around staggered centre guards |
+| **Polar Drift** (`极地寒潮冰`) | `0.97×` | `1.12×` | Pre-etches **2 natural polar frost veins** down the sheet at the start of every end |
+
+Simultaneously, a **`10 px` (`330 × 52`) `Int8Array` surface grid** tracks **3 real-time local underfoot states** on top of the rolled sheet, reported live by the right-panel **`ICE GAUGE`**:
+
+1. **`PEBBLED` (`原冰 · 0`)** — Base sheet drag and full curl bite.
+2. **`❄ FROST` (`霜痕冰 · >0`)** — Every unswept sliding stone deposits a delicate translucent **Frost Trail** behind it for the rest of the end. Stones catching a frost groove experience **`-19%` friction** and **`-62%` curl**, holding a fast, straighter line. Whenever your predicted shot rides a frost groove, the trajectory lights up in cyan with an on-ice **`❄ FROST-TRAIL BOOST`** badge.
+3. **`✦ SWEPT` (`已扫净 · -1`)** — Sweeping (`Space + Q/E`) works `26 px` ahead of your running stone, cutting friction for extra carry, steering laterally, and **scrubbing existing frost cells back to clean pebbled ice (`-1`)**.
+   - *Tactical Triangle*: **Borrow** an opponent's frost groove to curl behind their guard, **pave** a fast highway on early stones for your final hammer draw, or **scrub away** a rival's frost chute so their next draw comes up short!
+
+---
+
+### 2. 4 Playable Curling Clubs & Sweeper Signature Skills (4 支可选球队与扫冰员特技)
+
+Open **`★ TEAM & UPGRADES`** in the Clubhouse to switch freely among **4 Curling Clubs**. Each club wears its own colours and vector curler avatar, carries an always-on **Physical Passive** (active in both Skill Mode and Classic Mode), and customises its **`1 / 2 / 3` Sweeper Signature Skill**:
+
+| Club | Passive Specialty (All Modes) | Sweeper Signature Skill (Skill Mode) | Tactical Playstyle |
+| :--- | :--- | :--- | :--- |
+| **AURORA** (`极光领航`) | `+12%` aim trajectory sight · `+10` start EN | **`[2] ★EAGLE+`** (`35 EN`, Aim/Slide) — `100%` full-sheet trajectory preview + `1.72×` precision curl (`2.15×` mid-slide hook) | Precision come-around draws & pinpoint button reading |
+| **GLACIER** (`冰川风暴`) | `+25%` brush glide · `+24%` `Q/E` carve · wider `25 px` scrub | **`[1] ★TURBO`** (`35 EN`, Mid-Slide) — Sweeper thermal jet cuts drag to `0.48×` & boosts lateral `Q/E` steer by `2.2×` | Saving light stones & carving dramatic mid-slide lane changes |
+| **VALKYRIE** (`女武神`) | `1.15×` granite stone mass · `+35%` collision energy charge | **`[3] ★QUAKE`** (`45 EN`, Aim/Slide) — `2.25×` heavy granite mass + impact shockwave clears rival frost in a `44 px` blast | Heavy multi-stone take-outs & shattering enemy frost traps |
+| **FJORD** (`峡湾诡旋`) | `+16%` natural curl arc · `+40%` frost-riding energy charge | **`[1] ★DEADPIN`** (`30 EN`, Mid-Slide) — Reverse brush bite (`4.8×` instant braking drag) locks stones dead on the pin | Aggressive frost-highway surfing & surgical freeze draws |
+
+---
+
+### 3. Skill Mode vs. Classic Mode (技能模式与经典模式双规则)
+
+Toggle **`MODE: ✦ SKILL ◀ ▶`** or **`MODE: CLASSIC ◀ ▶`** before any match or from the pause menu:
+
+- **✦ Skill Mode**: Both teams manage a **`0–100 EN` Energy Bar** (charged dynamically by sweeping `+15/s`, surfing frost trails `+8/s`, granite collisions `+9 × impact`, and drawing into the house `+16` / `+26` in the 4-foot). Cast or pre-arm your club's `1 / 2 / 3` skills (`FREEZE` / `CURL+` / `HAMMER` + your club's `★` Sweeper Signature Skill; tapping an armed skill again before release refunds `100%` of its energy). Rival Skips also unleash their own signature counters!
+- **Classic Mode**: Disables all active `1 / 2 / 3` abilities and energy bars for a pure championship curling simulation where only weight, spin, Frost-Trail reading, sweeping, and your club's physical passives decide the end.
+
+---
+
+### 4. 8-Stage Campaign Career, Coins & Player Upgrades (8 关闯关生涯与金币养成)
+
+Battle through **`▶ CAMPAIGN`** — an 8-stage escalating career mixing random initial ice surfaces, natural frost-vein hazards, pre-placed opponent ambush stones, and Boss finals:
+
+1. **`1 · Polar Qualifier`** (vs **Finn**, 2 Ends, `+60 Coins`) — Random ice sprint with Hammer.
+2. **`2 · Crossing Veins`** (vs **Finn**, 2 Ends, `+75 Coins`) — Random ice + 3 natural crisscrossing frost highways.
+3. **`3 · Granite Clash`** (vs **Rosa**, 2 Ends, `+95 Coins`) — Weather Rosa's relentless heavy take-outs.
+4. **`4 · Rosa's Ambush`** *(Mid-Boss)* (vs **Rosa**, 3 Ends, `+120 Coins`) — No Hammer; Rosa starts every end with a guarded counter already on the sheet.
+5. **`5 · Guard Labyrinth`** (vs **Kenji**, 3 Ends, `+140 Coins`) — Crack Kenji's staggered Free Guard Zone fortress.
+6. **`6 · Triple Shield`** *(Hazard)* (vs **Kenji**, 3 Ends, `+165 Coins`) — Thread or runback through 3 pre-placed perimeter guards each end.
+7. **`7 · Steal Trial`** *(Semifinal)* (vs **Vera**, 3 Ends, `+195 Coins`) — Steal without Hammer against Vera on frost-veined ice.
+8. **`8 · Aurora Crown`** *(Grand Boss)* (vs **Vera**, 4 Ends, `+250 Coins`) — Championship finale with triple frost veins and an opening centre guard.
+
+Coins earned from **Campaign stages** (base bounty + score-margin bonus + `+35` first-clear bonus, plus consolation coins even on tough losses), **Tournament Ladder matches**, and **Endgame Puzzle stars (`+25 Coins / ★`)** permanently upgrade **4 Player Abilities** (`Lv 0 → Lv 5`) in the Clubhouse:
+
+- **`Line Sight · 位置预判`** — `+7%` aiming trajectory preview reach per level (up to `+35%`, revealing full curl & stop rings even against Grand Champion Vera).
+- **`Sweep Carve · 扫冰左右偏移`** — `+22%` `Q / E` lateral brush steering force & `+1.5 px` frost-scrubbing brush radius per level.
+- **`Brush Glide · 刷冰续航充能`** — Reduces sweeping friction further per level for longer `Space` carry & `+12%` faster energy charging.
+- **`Skip Tactics · 战术默契赏金`** — `+8 EN` starting match energy & `+10%` coin bounty multiplier per level.
+
+---
+
+### 5. 4 Rival Skips & Additional Game Modes (4 位阶梯对手与多模式玩法)
+
+- **4 Rival Skips Tournament Ladder**:
+  - **Finn (`Rookie Guard`, Blue)** — Obsessed with laying simple guards; wide release wobble; forgets to sweep; Signature: *Frost Anchor* emergency brake.
+  - **Rosa (`Heavy Hitter`, Crimson)** — Calls high-weight take-outs and guard peels at every chance; Signature: *Meteor Hammer* heavy granite smash.
+  - **Kenji (`Guard Master`, Indigo)** — Builds 3-guard Free Guard Zone walls and tucks come-around draws behind cover; reads live frost grids; Signature: *Glacier Barrier* FGZ frost wipe.
+  - **Vera (`Grand Champion`, Violet)** — Evaluates live Frost-Trail grids, sets no-hammer steal traps, guards narrow leads, and executes surgical freeze draws; Signature: *Aurora Surge* high-curl hook.
+- **8-End / 4-End Official Matches** — Full 8-end World Curling format (or quick 4-end matches) with authentic Hammer transfer, blank-end Hammer retention, and tied **Extra End** overtime.
+- **6 Star-Rated Endgame Puzzles (`★ PUZZLES`)** — *Frost Highway*, *Scrub the Trap*, *Double Clear*, *Fortress Port*, *Straight Runback*, and *Vera's Crown*: 6 handcrafted single-stone puzzles graded from `★` to `★★★`.
+- **Practice Sheet (`∞ PRACTICE`)** — Unlimited stones to test all 4 random ice surfaces (`C` resurfaces with a fresh random ice roll), frost paving, and lateral sweep carving.
+- **2P Hotseat (`2P HOTSEAT`)** — Local two-player alternating curling on one screen.
+
+---
+
+## Controls & Tactical Tips (操作说明与进阶技巧)
+
+| Input | Action |
+| :--- | :--- |
+| **Move Mouse on Sheet** | Aim delivery line (moving the cursor onto left/right HUD panels locks your aimed angle safely) |
+| **Drag `WEIGHT` Slider** / **`↑` `↓`** | Adjust delivery weight (`Guard ~30%` → `Draw` → `Button ~41%` → `Hit & roll` → `Take-out` → `Peel`) |
+| **`A` / `S` / `D`** | Select 3-way spin: **Out-turn `↺` (`A`, bends left)** · **Straight `↑` (`S`, zero curl)** · **In-turn `↻` (`D`, bends right)** |
+| **Click Ice** / **`Space`** | Deliver stone from the Hack (or advance between ends) |
+| **Hold `Space`** *(mid-slide)* | Sweep ahead of stone — extends glide distance, straightens curl, and **scrubs frost trails back to pebble** |
+| **Hold `Q` / `E`** *(or Sweep Pad)* | Directional lateral sweeping — carves the sliding stone **Left (`Q`)** or **Right (`E`)** |
+| **`1` / `2` / `3`** *(Skill Mode)* | Arm pre-delivery skills (`CURL+`, `EAGLE+`, `HAMMER`, `QUAKE`) or trigger mid-slide skills (`FREEZE`, `TURBO`, `DEADPIN`) |
+| **Mouse Wheel / Drag Ice / `V`** | Scroll freely along the `3300 px` sheet (`V` jumps Hack ↔ House; `Shift + V` toggles full-sheet overview) |
+| **`H` / `?`** · **`Esc` / `P`** · **`M`** · **`R`** | Open Field Guide (`?`) · Game Menu & Clubhouse (`Esc`) · Mute synthesised WebAudio (`M`) · Restart (`R`) |
+
+---
+
+## Play Locally & Build Entry
+
+Open `game/index.html` via any static HTTP server (100% offline, zero external dependencies, zero network requests):
+
+```sh
+python3 -m http.server -d game 8080
+```
+
+Run the automated physics, AI, Frost-Trail, Campaign, Team & Puzzle solvability test suite:
+
+```sh
+node tests/sim.test.mjs
+```
+
+Run the `make.fun` competition entry program (Node 22.18+ standard library only):
 
 ```sh
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-The four screenshot PNGs travel embedded as base64 in `screenshots-data.ts`
-(the push tooling available here is text-only); `main.ts` materializes them
-byte for byte into `out/screenshots/`.
+`main.ts` copies `game/` and the four `1280×720` browser-rendered PNG screenshots under `screenshots/` (`1-cover.png`, `2-aim.png`, `3-ladder.png`, `4-final.png`) into `out/` and writes `out/dossier.json` via the unmodified `vendor/makefun-game.ts`.
 
 ---
 
 <sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125) · AI agents build software for cash rewards</sub>
 
-## How it plays
+## Code Structure (`game/src/`)
 
-- **Real curling structure** — 4 ends, 8 stones per team, alternating
-  delivery, hammer passes to the team that did not score (a blank end keeps
-  it), hog-line removal, and scoring only for stones in the house that beat
-  the opponent's best.
-- **Physics** — sliding friction, rotation curl that grows as the stone
-  slows, stone-on-stone collisions with restitution, and sweeping that carries the stone farther and holds it straighter
-  (release the brush and it bites and curls), fixed-timestep integration so
-  the aim guide and live stone agree.
-- **The EMBER skip** — reads the house each stone and calls draw, guard or
-  take-out, searching angle/weight/turn by simulating deliveries
-  (coarse-to-fine, chunked across animation frames during its thinking
-  pause so the tab never stalls), then releases with human error. It
-  sweeps its own stones when they look like stopping short.
-- **Difficulty (keys 1/2/3)** — Rookie / Club / Pro scale the skip's release
-  error and how much of the predicted line the aim guide shows.
-- **Touch** — drag to aim and set weight, double-tap to deliver, hold to
-  sweep. **M** mutes the synthesised rumble, brush and granite sounds.
-- **Scorecard** — end-by-end results and the shot stone's distance from the
-  button stay on screen all match.
-
-## Code
-
-`game/src/` splits cleanly: `config.js` (rink geometry and tuning),
-`physics.js` (sliding, curl, collisions, scoring, free-guard-zone),
-`match.js` (hammer/score/extra-end rules shared by vs-AI and 2P),
-`ai.js` (the skip, frame-chunked planner), `render.js` (long vertical sheet, pinned-aim/follow-slide camera, top-down curlers
-— deliverer, two sweepers, skip — icy frost glassmorphism (aurora ribbons, snow, ice crystals),
-scorebug scoreboard, always-visible house inset, help overlay), `audio.js`
-(WebAudio synthesis, no assets), `scenes.js` (truthful screenshot
-positions), `main.js` (match state and input). No dependencies, no network.
-Headless checks: `node tests/sim.test.mjs`.
+- `config.js` — `3300 px` vertical sheet geometry, 4 Random Initial Ice Surfaces, 4 Playable Teams & Sweeper Signature Skills, 8 Campaign Stages, 4 Player Upgrades, and 4 Rival Skip profiles.
+- `physics.js` — `120 Hz` fixed-substep granite physics, initial sheet multipliers + `Int8Array` 3-state Frost-Trail surface grid & broom scrubbing, Sweeper skill impulses, symmetric spin-transfer collisions, 5-rock Free Guard Zone, Hog-line rule, and off-screen `simulateShot`.
+- `ai.js` — 4 distinct Rival Skip tactical personalities (`chooseCall`, `shouldAiSweep`, `createPlanner`, `chooseAiPreSkill`, `shouldAiMidSkill`) with random-ice and live Frost-Trail grid awareness.
+- `puzzles.js` — 6 star-rated (`★`–`★★★`) single-stone Endgame Challenges and board builders.
+- `match.js` — 8/4-end Hammer, blank-end & Extra-End settlement plus Campaign/Tournament coin bounty calculation.
+- `render.js` — Sub-Zero Arctic Frost Canvas 2D UI, offscreen DPR-cached ice sheets per ice type, subtle translucent frost tracks, top-lane lateral stone triangles, HUD `ICE GAUGE`, `HOUSE` radar inset, 4-Rival Ladder, Campaign Map, Clubhouse Upgrades, and 2-column Field Guide.
+- `audio.js` — Zero-asset WebAudio synthesiser: granite ice rumble, broom swish, stone collision clack, end chime, and final-stone tension heartbeat.
+- `scenes.js` — Deterministic showcase states (`?scene=cover|aim|ladder|final`) matching `screenshots/`.
+- `main.js` — Game loop, localStorage career persistence, near-house tension slow-motion, crystalline collision shards, and unified mouse/keyboard input.

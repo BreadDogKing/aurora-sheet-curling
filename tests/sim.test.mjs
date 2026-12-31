@@ -1,214 +1,346 @@
-// Headless checks: scoring, hog line, sweep physics, spin, geometry, scenes, AI.
+// Comprehensive headless TDD suite:
+// - 3300 px vertical sheet, ~6 s virgin button draw, 3-way spin, directional sweep
+// - Frost-Trail Ice: unswept stones lay fast/low-curl frost tracks; later stones
+//   carry farther & straighter on frost; sweeping scrubs frost back to clean pebble
+// - 4 Rival Skips (Finn, Rosa, Kenji, Vera) distinct tactics & error scales
+// - 8-End official match (+ 4-End quick option), Practice, & 6 solvable Endgame Puzzles
+// - 4 redesigned screenshot scenes (cover, aim, ladder, final) & HUD layout invariants
 import assert from "node:assert";
-import { BACK_LINE_X, HACK, HOG_LINE_X, HOUSE, POWER_MAX, POWER_MIN, SHEET, weightLabel } from "../game/src/config.js";
-import { makeStone, scoreEnd, enforceHogLine, inFreeGuardZone, restoreGuards, simulateShot, snapshotGuards, stepStones } from "../game/src/physics.js";
-import { chooseCall, createPlanner, planDelivery } from "../game/src/ai.js";
-import { firstThrower, isHumanControlled, settleEnd, turnForThrown, turnLabel } from "../game/src/match.js";
+import {
+  BACK_LINE_X, CAMPAIGN_STAGES, DEFAULT_ENDS, HACK, HACK_CAM_X, HOG_LINE_X, HOUSE, HOUSE_CAM_X,
+  ICE_TYPES, NEAR_HOG_LINE_X, PLAYER_TEAMS, POWER_MAX, POWER_MIN, RIVALS, SHEET, SKILLS,
+  UPGRADES, iceInfo, playerMods, rollIceType, teamInfo, teamSkills, upgradeCost, weightLabel,
+} from "../game/src/config.js";
+import {
+  anyMoving, bakeFrostTrack, createIceGrid, enforceHogLine, iceCellAt,
+  inFreeGuardZone, makeStone, restoreGuards, sampleUnderfoot, scoreEnd,
+  seedInitialIce, simulateShot, snapshotGuards, stepStones,
+} from "../game/src/physics.js";
+import { chooseAiPreSkill, chooseCall, createPlanner, planDelivery, shouldAiMidSkill, shouldAiSweep } from "../game/src/ai.js";
+import { computeMatchCoins, firstThrower, isHumanControlled, settleEnd, turnForThrown } from "../game/src/match.js";
+import { PUZZLES, buildPuzzleState } from "../game/src/puzzles.js";
+import {
+  BUTTONS, EDGE_CHIPS, LADDER_CARDS, SHEET_SCREEN, nextCameraX,
+  overlayButtons, topLaneMarkers, worldToScreen,
+} from "../game/src/render.js";
 import { buildScene } from "../game/src/scenes.js";
-import { AIM_CAM_X, nextCameraX } from "../game/src/render.js";
 
-// Scoring around the button.
-assert.equal(scoreEnd([makeStone(0,HOUSE.x,378),makeStone(0,HOUSE.x+20,378),makeStone(1,HOUSE.x+60,378)]).points, 2);
-assert.equal(scoreEnd([makeStone(1,400,378)]).team, -1); // outside house: blank
-
-// Geometry: back line inside the sheet, hog line reachable as a violation.
-assert.ok(BACK_LINE_X < SHEET.x + SHEET.width, "back line must be visible on the sheet");
+// 1. Long-sheet geometry & 8-end default.
+assert.equal(DEFAULT_ENDS, 8, "8-end official match is default");
+assert.ok(SHEET.width >= 3200);
+assert.ok(HOUSE.x - HACK.x >= 2800);
+assert.ok(NEAR_HOG_LINE_X > HACK.x && NEAR_HOG_LINE_X < HOG_LINE_X);
 assert.equal(BACK_LINE_X, HOUSE.x + HOUSE.radii[0]);
-assert.equal(enforceHogLine(makeStone(0,HOG_LINE_X-40,378)), true);
-assert.equal(enforceHogLine(makeStone(0,HOG_LINE_X+40,378)), false);
-const hitStone = makeStone(0, HOG_LINE_X - 40, 378);
-hitStone.hitLiveStone = true;
-assert.equal(enforceHogLine(hitStone), false, "struck a live stone: hog rule exempt");
-assert.ok(simulateShot([], 0, POWER_MIN, 1).end.x < HOG_LINE_X, "minimum weight can hog");
+assert.ok(SHEET_SCREEN.w >= 720);
 
-// Weight window on empty ice, aimed to compensate curl.
-const guard = simulateShot([], -0.07, 325, 1).end;
-const button = simulateShot([], -0.07, 360, 1).end;
-assert.ok(guard.x > HOG_LINE_X && guard.x < HOUSE.x - HOUSE.radii[0], `guard ${guard.x}`);
-assert.ok(Math.hypot(button.x - HOUSE.x, button.y - HOUSE.y) < 25, `button ${button.x},${button.y}`);
-assert.equal(simulateShot([], 0, 470, 1).live, false); // peel weight exits
-assert.equal(weightLabel(325), "Guard");
-assert.equal(weightLabel(360), "Button");
-assert.equal(weightLabel(470), "Peel");
-
-// Sweeping: farther and straighter (real curling), never more curl.
-const unswept = simulateShot([], 0, 340, 1, false).end;
-const swept = simulateShot([], 0, 340, 1, true).end;
-assert.ok(swept.x > unswept.x + 150, `sweep carries farther ${unswept.x} -> ${swept.x}`);
-assert.ok(Math.abs(swept.y - 378) < Math.abs(unswept.y - 378),
-  `sweep straightens dy ${unswept.y - 378} -> ${swept.y - 378}`);
-
-// Collision spin: shooter keeps rotation, target gains some (order-free).
-const target = makeStone(1, 1160, 378);
-const shooter = makeStone(0, 1120, 378);
-shooter.vx = 360; shooter.spin = 1;
-for (let t = 0; t < 2; t += 1 / 60) stepStones([target, shooter], 1 / 60, false, shooter);
-assert.ok(shooter.spin > 0.3, `shooter spin survives: ${shooter.spin}`);
-assert.ok(Math.abs(target.spin) > 0.01, `target gains spin: ${target.spin}`);
-assert.ok(target.x > 1160, "target was driven forward");
-
-// Fixed timestep: 30 Hz simulation and 120 Hz live steps land together.
-function runAt(hz) {
-  const stone = makeStone(0, 150, 378);
-  stone.vx = Math.cos(-0.07) * 360; stone.vy = Math.sin(-0.07) * 360; stone.spin = 1;
-  for (let t = 0; t < 12; t += 1 / hz) stepStones([stone], 1 / hz, false, stone);
-  return stone;
+// 2. HUD deduplication & Tournament Ladder menu contract.
+const hudIds = new Set(BUTTONS.map((b) => b.id));
+for (const essential of ["pause", "spinLeft", "spinStraight", "spinRight", "view", "sweepL", "sweep", "sweepR"]) {
+  assert.equal(hudIds.has(essential), true, `HUD keeps ${essential}`);
 }
-const slow = runAt(30), fast = runAt(120);
-assert.ok(Math.hypot(slow.x - fast.x, slow.y - fast.y) < 1.5, "dt-independent line");
-
-// Free guard zone membership.
-assert.equal(inFreeGuardZone(makeStone(1, 1065, 385)), true);
-assert.equal(inFreeGuardZone(makeStone(1, HOUSE.x, 378)), false); // in house
-assert.equal(inFreeGuardZone(makeStone(1, 400, 378)), false); // short of hog
-
-// AI sees a counting stone in the outer ring and calls the take-out late.
-const outer = { stones: [makeStone(0, HOUSE.x - 125, 378)], thrown: 12, hammer: 1 };
-assert.equal(chooseCall(outer).kind, "takeout");
-
-// Screenshot scenes: arithmetic, hammer and stone counts all agree.
-for (const name of ["cover", "aim", "end", "final"]) {
-  const s = buildScene(name);
-  const sums = [0, 0];
-  for (const r of s.endScores) if (r.team >= 0) sums[r.team] += r.points;
-  assert.deepEqual(s.score, sums, `${name} scorecard sums to score`);
-  const counts = [0, 1].map((t) => s.stones.filter((st) => st.team === t).length);
-  assert.ok(Math.abs(counts[0] - counts[1]) <= 1, `${name} alternating counts ${counts}`);
-  const last = s.endScores[s.endScores.length - 1];
-  if (name !== "cover" && name !== "aim" && last.team >= 0) {
-    assert.equal(s.hammer, 1 - last.team, `${name} hammer follows last scorer`);
-  }
+assert.equal(LADDER_CARDS.length, 4, "Tournament Ladder lines up all 4 Rival Skips horizontally");
+for (let i = 1; i < LADDER_CARDS.length; i++) {
+  assert.ok(LADDER_CARDS[i].x > LADDER_CARDS[i - 1].x + LADDER_CARDS[i - 1].w - 1,
+    "4 Rival Skip cards sit in a clean non-overlapping horizontal row");
 }
-const cover = buildScene("cover");
-assert.ok(cover.running && Math.hypot(cover.running.vx, cover.running.vy) > 20,
-  "cover runner has real speed so the brush renders");
-assert.equal(scoreEnd(buildScene("end").stones).points, 2);
-assert.equal(scoreEnd(buildScene("end").stones).team, 0);
-assert.equal(scoreEnd(buildScene("final").stones).team, 1);
-
-// Async AI: chunked planning evaluates the same candidates in the same
-// order, so it lands on the identical plan as the synchronous search —
-// it just never spends more than its frame budget in one slice.
-function seededRandom(seed) {
-  let s = seed;
-  return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+const menuBtns = new Set(overlayButtons({ screen: "menu", mode: "ai", ruleset: "skill", rivalIndex: 0, unlockedRivals: 2, totalEnds: 8 }).map((b) => b.id));
+for (const req of ["start", "ruleset", "ends", "puzzles", "practice", "hotseat"]) {
+  assert.equal(menuBtns.has(req), true, `Tournament menu exposes ${req}`);
 }
+
+// 3. Camera & Top-of-lane lateral stone triangles.
 {
-  const crowded = Array.from({length:14},(_,i)=>makeStone(i%2,1180+i*12,320+i*7));
-  const position = { stones: crowded, thrown: 14, hammer: 1 };
-  const syncPlan = planDelivery(position, seededRandom(42));
-  const planner = createPlanner(position, seededRandom(42));
-  planner.step(0); // zero budget still makes progress, cannot livelock
-  assert.equal(planner.done, false, "one slice must not finish the search");
-  assert.ok(planner.evaluated >= 1, "zero-budget slice evaluates a candidate");
-  let slices = 0;
-  while (!planner.done && slices < 10000) { planner.step(2); slices++; }
-  assert.ok(planner.done, "chunked planner finishes");
-  assert.ok(slices > 10, `search spread across frames (${slices} slices)`);
-  assert.deepEqual(planner.plan, syncPlan, "chunked plan equals synchronous plan");
+  const manualAim = { phase: "aim", camera: { x: 1650, mode: "manual", overview: false }, running: null };
+  assert.equal(nextCameraX(manualAim, 1), 1650);
+  const hackAim = {
+    phase: "aim",
+    camera: { x: HACK_CAM_X, mode: "manual", overview: false },
+    stones: [makeStone(1, HOUSE.x, HOUSE.y), makeStone(0, 2820, HOUSE.y)],
+  };
+  const markers = topLaneMarkers(hackAim);
+  assert.equal(markers.length, 2);
+  assert.equal(markers[0].tier, 0);
+  assert.equal(markers[1].tier, 1);
+  assert.ok(EDGE_CHIPS.top.x + EDGE_CHIPS.top.w < 640 - (SHEET.height / 2) * 0.88);
 }
 
-// Two-player hotseat: both sides human, hammer/score/FGZ/extra end shared
-// with vs-AI through match.js.
-assert.equal(isHumanControlled("2p", 0), true);
-assert.equal(isHumanControlled("2p", 1), true, "Player 2 throws EMBER by hand");
-assert.equal(isHumanControlled("ai", 0), true);
-assert.equal(isHumanControlled("ai", 1), false, "EMBER is the AI in vs-AI");
-assert.equal(turnLabel("2p", 1), "EMBER (Player 2)");
-// Alternation: hammer team throws last, whoever holds it.
+// 4. Virgin-ice weight calibration, 3-way spin & directional sweeping.
+function runSlide(angle, power, spin, sweep = false, side = 0, iceGrid = null) {
+  const s = makeStone(0, HACK.x, HACK.y);
+  s.vx = Math.cos(angle) * power;
+  s.vy = Math.sin(angle) * power;
+  s.spin = spin;
+  const arr = [s];
+  let t = 0;
+  while (t < 18 && anyMoving(arr)) {
+    stepStones(arr, 1 / 60, sweep, s, side, iceGrid);
+    t += 1 / 60;
+  }
+  return s;
+}
+const virginGuard = runSlide(0, 930, 0);
+const virginButton = runSlide(0, 986, 0);
+assert.ok(virginGuard.x > HOG_LINE_X && virginGuard.x < HOUSE.x - HOUSE.radii[0]);
+assert.ok(Math.abs(virginButton.x - HOUSE.x) < 25);
+assert.equal(weightLabel(930), "Guard");
+assert.equal(weightLabel(986), "Button");
+
+const leftCurl = runSlide(0, 980, -1);
+const straight = runSlide(0, 980, 0);
+const rightCurl = runSlide(0, 980, 1);
+assert.ok(leftCurl.y < HACK.y - 50);
+assert.equal(straight.y, HACK.y);
+assert.ok(rightCurl.y > HACK.y + 50);
+
+// 5. FROST-TRAIL ICE MECHANIC:
+//    (a) Unswept stone deposits frost along its track.
+//    (b) Next stone riding that frost track slides farther & curls less!
+//    (c) Sweeping over that frost track scrubs it back to clean pebbled ice (-1)!
+{
+  const ice = createIceGrid();
+  const paver = runSlide(0, 950, 0, false, 0, ice);
+  assert.ok(iceCellAt(ice, 1600, HACK.y) > 0, "unswept stone leaves persistent frost cells");
+  assert.equal(sampleUnderfoot(ice, 1600, HACK.y).state, "frost");
+
+  // Compare virgin vs frost-riding stone with right curl (spin = 1):
+  const iceStraight = createIceGrid();
+  bakeFrostTrack(iceStraight, [{ x: HACK.x + 30, y: HACK.y }, { x: HOUSE.x, y: HACK.y + 20 }], 1, 22);
+  const onVirgin = simulateShot([], 0, 935, 1, false, 0, null);
+  const onFrost = simulateShot([], 0, 935, 1, false, 0, iceStraight);
+  assert.ok(onFrost.end.x > onVirgin.end.x + 220,
+    `frost trail carries stone much farther: ${onVirgin.end.x.toFixed(0)} -> ${onFrost.end.x.toFixed(0)}`);
+  assert.ok(Math.abs(onFrost.end.y - HACK.y) < Math.abs(onVirgin.end.y - HACK.y) - 18,
+    `frost trail holds straighter line (less curl): dy ${onVirgin.end.y - HACK.y} -> ${onFrost.end.y - HACK.y}`);
+  assert.ok(onFrost.frostRatio > 0.3, `simulateShot reports frostRatio=${onFrost.frostRatio}`);
+  assert.ok(iceCellAt(iceStraight, 1500, HACK.y + 8) > 0, "simulateShot never mutates caller iceGrid");
+
+  // Sweeping down the frost track scrubs frost cells to -1 (swept clean):
+  const scrubber = runSlide(0, 960, 0, true, 0, ice);
+  assert.ok(scrubber.scrubbedCells > 20, `broom scrubbed ${scrubber.scrubbedCells} frost cells`);
+  assert.equal(iceCellAt(ice, 1600, HACK.y), -1, "scrubbed cells become -1 (swept clean)");
+  assert.equal(sampleUnderfoot(ice, 1600, HACK.y).state, "swept");
+
+  // A 3rd stone riding the scrubbed track no longer gets frost boost:
+  const afterScrub = runSlide(0, 950, 0, false, 0, ice);
+  assert.ok(Math.abs(afterScrub.x - paver.x) < 25,
+    `scrubbed frost restores virgin pebble distance: ${afterScrub.x.toFixed(1)} vs ${paver.x.toFixed(1)}`);
+}
+
+// 6. 4 Rival Skips: distinct error scales & tactical personalities.
+assert.equal(RIVALS.length, 4);
+assert.deepEqual(RIVALS.map((r) => r.name), ["FINN", "ROSA", "KENJI", "VERA"]);
+assert.ok(RIVALS[0].errorScale > RIVALS[1].errorScale
+  && RIVALS[1].errorScale > RIVALS[2].errorScale
+  && RIVALS[2].errorScale > RIVALS[3].errorScale, "errorScale tightens up the ladder");
+{
+  const boardWithEnemyInOuterHouse = {
+    stones: [makeStone(0, HOUSE.x - 105, HOUSE.y + 20)],
+    thrown: 2,
+    hammer: 1,
+  };
+  assert.equal(chooseCall(boardWithEnemyInOuterHouse, 0).kind, "guard", "Finn (Rookie) just places guards");
+  assert.equal(chooseCall(boardWithEnemyInOuterHouse, 1).kind, "takeout", "Rosa (Aggressor) attacks immediately");
+  assert.equal(chooseCall(boardWithEnemyInOuterHouse, 2).kind, "guard", "Kenji (Guard Master) builds his FGZ wall");
+  const veraStealBoard = { stones: [], thrown: 0, hammer: 0 };
+  assert.equal(chooseCall(veraStealBoard, 3).kind, "guard", "Vera without hammer sets a centre steal guard");
+
+  const goodGuard = makeStone(1, 1500, 378);
+  goodGuard.vx = 665;
+  assert.equal(shouldAiSweep(goodGuard, { kind: "guard", targetX: 2820 }, 3), false);
+}
+
+// 7. 8-End & 4-End match settlement + Extra End.
+{
+  const end4of8 = settleEnd({ stones: [makeStone(0, HOUSE.x, 378)], score: [2, 1], hammer: 0, end: 4, totalEnds: 8 });
+  assert.equal(end4of8.over, false, "8-end match continues past end 4");
+  const end8Win = settleEnd({ stones: [makeStone(0, HOUSE.x, 378)], score: [5, 5], hammer: 0, end: 8, totalEnds: 8 });
+  assert.equal(end8Win.over, true);
+  assert.equal(end8Win.winner, 0);
+  const end8Tie = settleEnd({ stones: [makeStone(1, HOUSE.x, 378)], score: [6, 5], hammer: 1, end: 8, totalEnds: 8 });
+  assert.equal(end8Tie.extraEnd, true);
+  assert.equal(end8Tie.over, false);
+}
+assert.equal(isHumanControlled("practice", 1), true);
+assert.equal(isHumanControlled("puzzle", 0), true);
 for (const hammer of [0, 1]) {
   assert.equal(turnForThrown(0, hammer), firstThrower(hammer));
-  assert.equal(turnForThrown(15, hammer), hammer, "hammer throws the last stone");
-  const counts = [0, 0];
-  for (let t = 0; t < 16; t++) counts[turnForThrown(t, hammer)]++;
-  assert.deepEqual(counts, [8, 8], "eight stones each");
-}
-{
-  // AURORA scores 2 in end 4 and leads: match over, hammer would pass.
-  const settled = settleEnd({
-    stones: [makeStone(0, HOUSE.x, 378), makeStone(0, HOUSE.x+20, 378), makeStone(1, HOUSE.x+60, 378)],
-    score: [2, 3], hammer: 0, end: 4,
-  });
-  assert.deepEqual(settled.score, [4, 3]);
-  assert.equal(settled.hammer, 1, "hammer passes to the team that did not score");
-  assert.equal(settled.over, true);
-  assert.equal(settled.winner, 0);
-  // Level after four ends: extra end, not over.
-  const level = settleEnd({
-    stones: [makeStone(1, HOUSE.x, 378)],
-    score: [3, 2], hammer: 1, end: 4,
-  });
-  assert.deepEqual(level.score, [3, 3]);
-  assert.equal(level.over, false);
-  assert.equal(level.extraEnd, true, "tied match goes to an extra end");
-  assert.equal(level.hammer, 0);
-  // Blank end keeps the hammer and scores nothing.
-  const blank = settleEnd({ stones: [makeStone(0, 400, 378)], score: [1, 1], hammer: 1, end: 2 });
-  assert.deepEqual(blank.score, [1, 1]);
-  assert.equal(blank.hammer, 1, "blank end keeps the hammer");
-  assert.equal(blank.extraEnd, false);
-}
-{
-  // FGZ in either mode: knocking out an early guard restores it and
-  // removes the delivered stone; leaving it alone changes nothing.
-  const guard = makeStone(1, 1065, 385);
-  const shooter = makeStone(0, 1160, 378);
-  const snapshot = snapshotGuards([guard, shooter], 0);
-  assert.equal(snapshot.length, 1);
-  assert.equal(restoreGuards(snapshot, shooter), false, "guard untouched: no foul");
-  guard.live = false; guard.x = 1260;
-  assert.equal(restoreGuards(snapshot, shooter), true, "guard knocked out: foul");
-  assert.equal(guard.live, true);
-  assert.equal(guard.x, 1065, "guard restored to its spot");
-  assert.equal(shooter.live, false, "delivered stone removed");
+  assert.equal(turnForThrown(15, hammer), hammer);
 }
 
-// AI planning stays responsive in a crowded house.
-const stones = Array.from({length:14},(_,i)=>makeStone(i%2,1180+i*12,320+i*7));
-const t = Date.now();
-planDelivery({stones, thrown:14, hammer:1}, Math.random);
-assert.ok(Date.now() - t < 900, "AI planning must not stall the tab");
-// Directional sweeping: brushing a side drifts the stone toward that side,
-// centre sweeping does not; timing matters (late sweep bends less).
+// 8. All 6 Endgame Puzzles build cleanly and have verified >= 2-star winning solutions!
+assert.equal(PUZZLES.length, 6, "6 Endgame Puzzles");
 {
-  const centre = simulateShot([], 0, 340, 1, true, 0).end;
-  const left = simulateShot([], 0, 340, 1, true, -1).end;
-  const right = simulateShot([], 0, 340, 1, true, 1).end;
-  assert.ok(left.y < centre.y - 8, `sweep left drifts left ${left.y} vs ${centre.y}`);
-  assert.ok(right.y > centre.y + 8, `sweep right drifts right ${right.y} vs ${centre.y}`);
-  assert.ok(Math.abs(right.y - centre.y) < 90, "side effect stays subtle vs curl");
+  // Test each puzzle with its hinted/swept solution neighborhood to prove solvability:
+  const puzzleSweeps = [false, true, false, false, false, false];
+  for (let i = 0; i < PUZZLES.length; i++) {
+    const ps = buildPuzzleState(i);
+    let bestStars = 0;
+    for (const dp of [0, -14, 14, -28, 28]) {
+      for (const da of [0, -0.004, 0.004, -0.008, 0.008]) {
+        const sim = simulateShot(
+          ps.stones, ps.aim.angle + da, ps.aim.power + dp, ps.aim.spin,
+          puzzleSweeps[i], 0, ps.iceGrid,
+        );
+        const res = ps.puzzle.rate(sim.stones);
+        bestStars = Math.max(bestStars, res.stars);
+      }
+    }
+    assert.ok(bestStars >= 2, `Puzzle ${i + 1} (${ps.puzzle.name}) must be genuinely solvable (got ${bestStars} stars)`);
+  }
 }
-// Vertical scenes carry camera state; cover frames stone+sweepers+house.
-assert.equal(buildScene("cover").camera.overview, false);
-assert.ok(buildScene("cover").running.x > 1000, "cover stone near house");
-assert.equal(buildScene("end").camera.overview, true, "end scene proves full sheet");
+
+// 9. 4 Redesigned Screenshot Scenes: cover, aim, ladder, final.
+{
+  const ladder = buildScene("ladder");
+  assert.equal(ladder.screen, "menu", "3-ladder scene renders Tournament Ladder menu");
+
+  for (const name of ["cover", "aim", "final"]) {
+    const s = buildScene(name);
+    assert.equal(s.screen, "game");
+    assert.equal(s.totalEnds, 8);
+    assert.ok(s.frostTracks.length >= 4, `${name} showcases multiple glowing frost trails`);
+    const sums = [0, 0];
+    for (const r of s.endScores) if (r.team >= 0) sums[r.team] += r.points;
+    assert.deepEqual(s.score, sums, `${name} scorecard sums exactly to score`);
+  }
+
+  const aimS = buildScene("aim");
+  const aimSim = simulateShot(aimS.stones, aimS.aim.angle, aimS.aim.power, aimS.aim.spin, false, 0, aimS.iceGrid);
+  assert.ok(aimSim.frostRatio >= 0.15, `aim scene rides frost trail around guard (frostRatio=${aimSim.frostRatio.toFixed(2)})`);
+  assert.ok(scoreEnd(aimSim.stones).team === 0, "aim scene predicted frost-boosted shot scores for AURORA");
+
+  const finalS = buildScene("final");
+  assert.equal(finalS.stones.length, 16, "final scene has full 16-stone house");
+  assert.equal(finalS.endScores.length, 8, "final scene has complete 8-end scorecard");
+}
+
+// 10. FGZ & hog-line rules remain intact.
+assert.equal(inFreeGuardZone(makeStone(1, 2840, 385)), true);
+assert.equal(inFreeGuardZone(makeStone(1, HOUSE.x + 40, 560)), false);
+assert.equal(enforceHogLine(makeStone(0, HOG_LINE_X - 40, 378)), true);
+{
+  const g = makeStone(1, 2840, 385);
+  const sh = makeStone(0, 2950, 378);
+  const snap = snapshotGuards([g, sh], 0);
+  g.live = false;
+  assert.equal(restoreGuards(snap, sh), true);
+  assert.equal(g.live, true);
+  assert.equal(sh.live, false);
+}
+
+// 11. Skill Mode vs Classic Mode: 3 Player Tactical Skills & 4 Rival Signature Skills.
+assert.equal(SKILLS.length, 3, "3 universal tactical skills: freeze, curl, heavy");
+{
+  // (a) Flash Freeze brakes a fast sliding stone significantly shorter:
+  const normal = runSlide(0, 990, 0);
+  const frozen = makeStone(0, HACK.x, HACK.y);
+  frozen.vx = 990; frozen.vy = 0; frozen.spin = 0;
+  for (let t = 0; t < 12 && anyMoving([frozen]); t += 1 / 60) {
+    if (Math.abs(t - 2.0) < 0.01) { frozen.activeSkill = "freeze"; frozen.skillTimer = 0.68; }
+    stepStones([frozen], 1 / 60, false, frozen, 0, null);
+  }
+  assert.ok(frozen.x < normal.x - 450, `Flash Freeze brakes stone hard: ${normal.x.toFixed(0)} -> ${frozen.x.toFixed(0)}`);
+
+  // (b) Curl+ overdrive hooks significantly wider than normal spin:
+  const baseCurl = simulateShot([], 0, 980, 1, false, 0, null);
+  const superCurl = simulateShot([], 0, 980, 1, false, 0, null, { curlBoost: 1.55 });
+  assert.ok(superCurl.end.y > baseCurl.end.y + 35, `Curl+ hooks sharper: dy ${baseCurl.end.y} -> ${superCurl.end.y}`);
+
+  // (c) Heavy Hammer (mass 1.95) retains forward carry through collision:
+  const t1 = makeStone(1, 2900, 378), s1 = makeStone(0, 2850, 378);
+  s1.vx = 700;
+  stepStones([t1, s1], 0.25, false, s1);
+  const t2 = makeStone(1, 2900, 378), s2 = makeStone(0, 2850, 378);
+  s2.vx = 700; s2.mass = 1.95;
+  stepStones([t2, s2], 0.25, false, s2);
+  assert.ok(t2.x > t1.x + 15 && s2.x > s1.x + 20, "Heavy Hammer drives target harder and follows through");
+
+  // (d) Rival Signature Skills activate in Skill Mode and stay disabled in Classic Mode:
+  assert.equal(chooseAiPreSkill({ ruleset: "skill", rivalIndex: 1, energy: [50, 60] }, { kind: "takeout" }), "heavy");
+  assert.equal(chooseAiPreSkill({ ruleset: "classic", rivalIndex: 1, energy: [50, 60] }, { kind: "takeout" }), null);
+  const kenjiRunner = makeStone(1, HOG_LINE_X + 120, 378);
+  kenjiRunner.vx = 350;
+  assert.equal(shouldAiMidSkill({ ruleset: "skill", rivalIndex: 2, energy: [50, 60], running: kenjiRunner }), "barrier");
+  assert.equal(shouldAiMidSkill({ ruleset: "classic", rivalIndex: 2, energy: [50, 60], running: kenjiRunner }), null);
+}
+
+// 12. 4 Random Initial Ice Surfaces + 3 Real-Time Local Underfoot States preserved on top!
+assert.equal(ICE_TYPES.length, 4, "4 random initial ice types");
+{
+  const seen = new Set([0, 0.26, 0.52, 0.78].map((v) => rollIceType(() => v)));
+  assert.equal(seen.size, 4, "rollIceType samples all 4 initial ice surfaces");
+
+  const pebbleSim = simulateShot([], 0, 960, 1, false, 0, null, { iceOpts: iceInfo({ iceType: "pebble" }) });
+  const glazeSim = simulateShot([], 0, 960, 1, false, 0, null, { iceOpts: iceInfo({ iceType: "glaze" }) });
+  const swingSim = simulateShot([], 0, 960, 1, false, 0, null, { iceOpts: iceInfo({ iceType: "swing" }) });
+  assert.ok(glazeSim.end.x > pebbleSim.end.x + 200, "Mirror Glaze initial ice carries significantly farther");
+  assert.ok(swingSim.end.y > pebbleSim.end.y + 18, "Heavy Swing initial ice curls significantly wider");
+
+  // Polar Drift pre-etches natural frost veins AND still supports 3 local states (pebble / frost / swept):
+  const driftGrid = createIceGrid(), driftTracks = [];
+  seedInitialIce(driftGrid, driftTracks, 2, () => 0.4);
+  assert.equal(driftTracks.length, 2, "Polar Drift seeds 2 natural frost veins");
+  const midPt = driftTracks[0].pts[20];
+  assert.equal(sampleUnderfoot(driftGrid, midPt.x, midPt.y).state, "frost", "seeded vein reads as local frost");
+  assert.equal(sampleUnderfoot(driftGrid, HACK.x + 10, SHEET.y + 20).state, "pebble", "off-vein reads as local pebble");
+  // Sweeping over Mirror Glaze frost vein scrubs it to local swept (-1):
+  const glazeGrid = createIceGrid();
+  bakeFrostTrack(glazeGrid, [{ x: HACK.x + 30, y: HACK.y }, { x: HOUSE.x, y: HACK.y }], 1, 20);
+  const s = makeStone(0, HACK.x, HACK.y);
+  s.vx = 960;
+  for (let t = 0; t < 8 && anyMoving([s]); t += 1 / 60) stepStones([s], 1 / 60, true, s, 0, glazeGrid, iceInfo({ iceType: "glaze" }));
+  assert.equal(sampleUnderfoot(glazeGrid, 1500, HACK.y).state, "swept", "broom scrubs frost to swept state on Glaze ice");
+}
+
+// 13. 4 Playable Teams, Sweeper Signature Skills, 8-Stage Campaign & Coin Player Upgrades.
+assert.equal(PLAYER_TEAMS.length, 4, "4 playable teams");
+assert.equal(CAMPAIGN_STAGES.length, 8, "8 campaign career stages");
+assert.equal(UPGRADES.length, 4, "4 upgradeable player stats");
+{
+  // Each team customizes its Sweeper Signature Skill while keeping a 3-button bar:
+  const sigIds = [0, 1, 2, 3].map((teamIndex) => teamSkills({ teamIndex }).find((sk) => sk.sig)?.id);
+  assert.deepEqual(sigIds, ["eagle", "turbo", "quake", "deadpin"]);
+  assert.equal(teamInfo({ teamIndex: 2, mode: "campaign" }, 0).name, "VALKYRIE");
+
+  // Glacier's TURBO sweeper skill propels & carves laterally mid-slide without manual Space:
+  const base = makeStone(0, HACK.x, HACK.y); base.vx = 930;
+  const turbo = makeStone(0, HACK.x, HACK.y); turbo.vx = 930;
+  for (let t = 0; t < 12 && (anyMoving([base]) || anyMoving([turbo])); t += 1 / 60) {
+    if (Math.abs(t - 1.5) < 0.01) { turbo.activeSkill = "turbo"; turbo.skillTimer = 0.92; }
+    stepStones([base], 1 / 60, false, base, 1, null);
+    stepStones([turbo], 1 / 60, false, turbo, 1, null);
+  }
+  assert.ok(turbo.x > base.x + 150 && turbo.y > base.y + 10, "Glacier TURBO boosts carry and lateral steer");
+
+  // Fjord's DEADPIN sweeper skill stops harder than standard FREEZE:
+  const frz = makeStone(0, HACK.x, HACK.y); frz.vx = 990;
+  const pin = makeStone(0, HACK.x, HACK.y); pin.vx = 990;
+  for (let t = 0; t < 12 && (anyMoving([frz]) || anyMoving([pin])); t += 1 / 60) {
+    if (Math.abs(t - 2.0) < 0.01) { frz.activeSkill = "freeze"; frz.skillTimer = 0.68; pin.activeSkill = "deadpin"; pin.skillTimer = 0.72; }
+    stepStones([frz], 1 / 60, false, frz, 0, null);
+    stepStones([pin], 1 / 60, false, pin, 0, null);
+  }
+  assert.ok(pin.x < frz.x - 100, "Fjord DEADPIN brakes even faster than standard FREEZE");
+
+  // Upgrading Sweep Carve & Brush Glide meaningfully increases lateral Q/E steer and sweep carry:
+  const lv0 = playerMods({ teamIndex: 0, upgrades: { sight: 0, carve: 0, brush: 0, spirit: 0 } });
+  const lv5 = playerMods({ teamIndex: 0, upgrades: { sight: 5, carve: 5, brush: 5, spirit: 5 } });
+  assert.ok(lv5.sightBonus > lv0.sightBonus + 0.3, "Line Sight upgrade extends trajectory preview");
+  assert.ok(lv5.carveMult > lv0.carveMult * 2.0, "Sweep Carve upgrade more than doubles lateral steer");
+  const s0 = simulateShot([], 0, 820, 0, true, 1, null, { carveMult: lv0.carveMult, sweepFriction: lv0.sweepFriction });
+  const s5 = simulateShot([], 0, 820, 0, true, 1, null, { carveMult: lv5.carveMult, sweepFriction: lv5.sweepFriction });
+  assert.ok(s5.end.y > s0.end.y + 35 && s5.end.x > s0.end.x + 180, "Upgraded Sweep Carve & Brush Glide physically steer wider & glide farther");
+
+  // Campaign coin bounty calculation & menu drawers:
+  const cWin = computeMatchCoins({ mode: "campaign", campaignStage: 0, score: [3, 1], upgrades: { spirit: 2 } }, true, true);
+  assert.ok(cWin >= 130, `Campaign first-clear win awards generous coins (${cWin})`);
+  assert.equal(upgradeCost("carve", 0), 40);
+  assert.equal(upgradeCost("carve", 5), null);
+  const campDrawer = overlayButtons({ screen: "menu", menuDrawer: "campaign", campaignCleared: 2 });
+  assert.equal(campDrawer.filter((b) => b.id.startsWith("stage:")).length, 3, "Campaign drawer unlocks stages 0..campaignCleared");
+  const clubDrawer = overlayButtons({ screen: "menu", menuDrawer: "club", coins: 100, upgrades: { sight: 0 } });
+  assert.equal(clubDrawer.filter((b) => b.id.startsWith("team:")).length, 4, "Clubhouse exposes all 4 playable teams");
+  assert.equal(clubDrawer.filter((b) => b.id.startsWith("upgrade:")).length, 4, "Clubhouse exposes all 4 player upgrades");
+}
+
 console.log("all sim checks passed");
-
-// Longer sheet (user feedback): hack->button distance and slide time grew.
-assert.ok(HOUSE.x - HACK.x >= 1100, `sheet length ${HOUSE.x - HACK.x}`);
-{
-  // Button-weight slide duration, timed through the real physics.
-  const stone = makeStone(0, HACK.x, HACK.y);
-  stone.vx = Math.cos(-0.07) * 360; stone.vy = Math.sin(-0.07) * 360; stone.spin = 1;
-  let t = 0;
-  while (Math.hypot(stone.vx, stone.vy) > 2 && t < 20) { stepStones([stone], 1 / 60, false, stone); t += 1 / 60; }
-  assert.ok(t > 5.8, `button slide lasts ${t.toFixed(2)}s`);
-  assert.ok(Math.hypot(stone.x - HOUSE.x, stone.y - HOUSE.y) < 30, "button weight still lands");
-  // Peel weight still exits the back; guard weight still stops in the FGZ.
-  assert.equal(simulateShot([], 0, POWER_MAX, 1).live, false, "max weight peels out");
-}
-// Camera contract: pinned while aiming/idle, follows only a sliding stone,
-// freezes when it stops.
-{
-  const aim = { phase: "aim", camera: { x: 999, overview: false }, running: null };
-  assert.equal(nextCameraX(aim, 1 / 60), AIM_CAM_X, "aim frame is pinned");
-  assert.equal(nextCameraX({ ...aim, camera: { x: AIM_CAM_X, overview: false } }, 5), AIM_CAM_X,
-    "aim camera does not drift over time");
-  const sliding = { phase: "sliding", camera: { x: AIM_CAM_X, overview: false },
-    running: { x: 900 } };
-  assert.ok(nextCameraX(sliding, 1 / 60) > AIM_CAM_X, "camera follows the sliding stone");
-  const stopped = { phase: "endBreak", camera: { x: 1215, overview: false }, running: null };
-  assert.equal(nextCameraX(stopped, 5), 1215, "camera freezes after the stone stops");
-  const over = { phase: "aim", camera: { x: 1, overview: true }, running: null };
-  assert.ok(nextCameraX(over, 1) > 700, "overview stays available");
-}

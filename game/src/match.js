@@ -1,57 +1,54 @@
-// Match structure shared by both modes: "ai" (you skip AURORA against the
-// EMBER skip) and "2p" (local hotseat — two humans share the mouse, AURORA
-// is Player 1 and EMBER is Player 2). Pure functions, so tests can drive a
-// whole match's hammer/score/extra-end logic without a DOM.
-import { ENDS_IN_MATCH, TEAMS } from "./config.js";
+// Match settlement & coin bounty calculation across Campaign, Tournament, 2P, Practice & Puzzles.
+import { CAMPAIGN_STAGES, DEFAULT_ENDS, playerMods, teamInfo } from "./config.js";
 import { scoreEnd } from "./physics.js";
 
-// In 2P every stone is human-thrown and human-swept; against the AI only
-// AURORA (team 0) is.
-export function isHumanControlled(mode, team) {
-  return mode === "2p" || team === 0;
-}
+export const isHumanControlled = (mode, team) =>
+  mode === "2p" || mode === "practice" || mode === "puzzle" || team === 0;
 
-// The team without the hammer throws first in an end.
-export function firstThrower(hammer) {
-  return hammer === 0 ? 1 : 0;
-}
+export const firstThrower = (hammer) => (hammer === 0 ? 1 : 0);
+export const turnForThrown = (thrown, hammer) => (thrown % 2 === 0 ? firstThrower(hammer) : 1 - firstThrower(hammer));
 
-// Whose stone is next after `thrown` deliveries, alternating from the
-// first thrower — so the hammer team always throws the last stone.
-export function turnForThrown(thrown, hammer) {
-  const first = firstThrower(hammer);
-  return thrown % 2 === 0 ? first : 1 - first;
-}
-
-// Settle a finished end: add the points, pass the hammer to the team that
-// did not score (a blank end keeps it), and say whether the match is over
-// or level enough to need an extra end.
-export function settleEnd({ stones, score, hammer, end }) {
-  const result = scoreEnd(stones);
-  const nextScore = [...score];
+export function settleEnd({ stones, score, hammer, end, totalEnds = DEFAULT_ENDS }) {
+  const result = scoreEnd(stones), nextScore = [...score];
   let nextHammer = hammer;
   if (result.team >= 0) {
     nextScore[result.team] += result.points;
     nextHammer = 1 - result.team;
   }
-  const tied = nextScore[0] === nextScore[1];
-  const over = end >= ENDS_IN_MATCH && !tied;
+  const tied = nextScore[0] === nextScore[1], over = end >= totalEnds && !tied;
   return {
-    result,
-    score: nextScore,
-    hammer: nextHammer,
-    over,
-    extraEnd: end >= ENDS_IN_MATCH && tied,
+    result, score: nextScore, hammer: nextHammer, over,
+    extraEnd: end >= totalEnds && tied,
     winner: over ? (nextScore[0] > nextScore[1] ? 0 : 1) : -1,
   };
 }
 
-// How to address the side to play, per mode.
-export function turnLabel(mode, team) {
-  if (mode === "2p") return `${TEAMS[team].name} (Player ${team + 1})`;
-  return team === 0 ? "You" : TEAMS[team].name;
+export function computeMatchCoins(state, won, firstClear = false) {
+  const mult = playerMods(state).coinMult || 1;
+  const margin = Math.max(0, (state.score?.[0] || 0) - (state.score?.[1] || 0));
+  if (state.mode === "campaign") {
+    const st = CAMPAIGN_STAGES[state.campaignStage ?? 0] || CAMPAIGN_STAGES[0];
+    const raw = won ? st.bounty + margin * 18 + (firstClear ? 35 : 0) : 25 + (state.score?.[0] || 0) * 8;
+    return Math.round(raw * mult);
+  }
+  if (state.mode === "ai") {
+    const raw = won ? (55 + (state.rivalIndex || 0) * 20 + margin * 12) : 18 + (state.score?.[0] || 0) * 6;
+    return Math.round(raw * mult);
+  }
+  return 0;
+}
+
+export function turnLabel(mode, team, state = null) {
+  if (mode === "2p") return `${teamInfo(state, team).name} (Player ${team + 1})`;
+  if (mode === "practice") return "Practice";
+  if (mode === "puzzle") return "Final Hammer";
+  return team === 0 ? "You" : teamInfo(state, team).name;
 }
 
 export function modeLabel(mode) {
-  return mode === "2p" ? "2P hotseat" : "vs AI";
+  if (mode === "campaign") return "Campaign";
+  if (mode === "2p") return "2P Hotseat";
+  if (mode === "practice") return "Practice ∞";
+  if (mode === "puzzle") return "Endgame Puzzle";
+  return "Tournament";
 }
