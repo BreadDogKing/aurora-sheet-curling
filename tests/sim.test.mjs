@@ -12,15 +12,16 @@ import {
   UPGRADES, iceInfo, playerMods, rollIceType, teamInfo, teamSkills, upgradeCost, weightLabel,
 } from "../game/src/config.js";
 import {
-  anyMoving, bakeFrostTrack, createIceGrid, enforceHogLine, iceCellAt,
-  inFreeGuardZone, makeStone, restoreGuards, sampleUnderfoot, scoreEnd,
+  anyMoving, bakeFrostTrack, capturePreShotState, createIceGrid, enforceFreeGuardZone, enforceHogLine, iceCellAt,
+  inFreeGuardZone, makeStone, needsCaliperMeasure, pebbleWearOf, restoreGuards, sampleUnderfoot, scoreEnd,
   seedInitialIce, simulateShot, snapshotGuards, stepStones,
 } from "../game/src/physics.js";
-import { chooseAiPreSkill, chooseCall, createPlanner, planDelivery, shouldAiMidSkill, shouldAiSweep } from "../game/src/ai.js";
-import { computeMatchCoins, firstThrower, isHumanControlled, settleEnd, turnForThrown } from "../game/src/match.js";
+import { chooseAiPreSkill, chooseCall, createPlanner, planDelivery, shouldAiMidSkill, shouldAiPowerPlay, shouldAiSweep } from "../game/src/ai.js";
+import { computeMatchCoins, firstThrower, isHumanControlled, settleEnd, setupMixedDoublesStones, stonesPerEnd, turnForThrown } from "../game/src/match.js";
 import { PUZZLES, buildPuzzleState } from "../game/src/puzzles.js";
+import { computeSkipCall } from "../game/src/rink.js";
 import {
-  BUTTONS, EDGE_CHIPS, LADDER_CARDS, SHEET_SCREEN, aimShownRatio, nextCameraX,
+  BUTTONS, EDGE_CHIPS, LADDER_CARDS, SHEET_SCREEN, aimShownRatio, insetToWorld, nextCameraX,
   overlayButtons, topLaneMarkers, worldToScreen,
 } from "../game/src/render.js";
 import { buildScene } from "../game/src/scenes.js";
@@ -353,6 +354,71 @@ assert.equal(UPGRADES.length, 4, "4 upgradeable player stats");
   assert.ok(curlLv0 < 0.55 && aurEagleLv0 < 0.66, `Lv0 CURL+ (${curlLv0}) & EAGLE+ (${aurEagleLv0}) don't jump straight to full house`);
   assert.ok(proMax < 0.92, `PRO mode (${proMax}) never reveals the exact stopping ring`);
   assert.ok(assistBase >= 0.92, `ASSIST mode (${assistBase}) unlocks full landing preview when desired`);
+}
+
+// 15. WCF 5-Rock Free Guard Zone full restoration, End-by-End Pebble Wear, Mixed Doubles + Power Play,
+//     Skip's Broom target call, Kick Release Timing camera/buttons & Caliper Measure detection.
+{
+  // (a) Full 5-Rock FGZ restores knocked-out enemy guard, collateral displaced house stone, AND iceGrid:
+  const ice = createIceGrid();
+  ice[42] = 1;
+  const enemyGuard = makeStone(1, HOUSE.x - 260, HOUSE.y);
+  const collateral = makeStone(0, HOUSE.x - 10, HOUSE.y + 18);
+  const snap = capturePreShotState([enemyGuard, collateral], ice, 0, "ai", 3);
+  assert.ok(snap, "capturePreShotState captures FGZ snapshot during first 5 stones");
+  enemyGuard.live = false;
+  collateral.x += 95;
+  ice[42] = -1;
+  const offender = makeStone(0, HOUSE.x - 210, HOUSE.y);
+  assert.equal(enforceFreeGuardZone(snap, ice, offender), true, "FGZ violation detected and enforced");
+  assert.equal(enemyGuard.live, true, "Knocked-out guard restored");
+  assert.equal(collateral.x, HOUSE.x - 10, "Collateral displaced stone restored to pre-shot coordinates");
+  assert.equal(ice[42], 1, "Pre-shot iceGrid restored on FGZ violation");
+  assert.equal(offender.live, false, "Offending shooter removed from play");
+  assert.equal(capturePreShotState([enemyGuard], ice, 0, "ai", 5), null, "FGZ opens after 5 delivered stones");
+
+  // (b) Mixed Doubles 5-stone format, 3-rock no-knockout protection & Wing Power Play:
+  assert.equal(stonesPerEnd("doubles"), 5);
+  assert.equal(stonesPerEnd("ai"), 8);
+  const stdDbl = setupMixedDoublesStones(0, 0);
+  const wingDbl = setupMixedDoublesStones(0, -1);
+  assert.equal(stdDbl.length, 2);
+  assert.equal(stdDbl[0].team, 1, "Non-hammer team gets the Mixed Doubles guard");
+  assert.equal(stdDbl[1].team, 0, "Hammer team gets the Mixed Doubles house stone");
+  assert.ok(wingDbl[0].y < HOUSE.y - 60 && wingDbl[1].y < HOUSE.y - 60, "Left Wing Power Play shifts both positioned stones to left wing");
+  const dblHouse = makeStone(0, HOUSE.x + 20, HOUSE.y);
+  const dblSnap = capturePreShotState([dblHouse], createIceGrid(), 1, "doubles", 2);
+  dblHouse.live = false;
+  const dblRunner = makeStone(1, HOUSE.x + 15, HOUSE.y);
+  assert.equal(enforceFreeGuardZone(dblSnap, null, dblRunner), true, "Mixed Doubles protects ALL stones (even in-house) on first 3 rocks");
+  assert.notEqual(shouldAiPowerPlay({ mode: "doubles", hammer: 1, end: 3, totalEnds: 4, score: [4, 2], powerPlayUsed: [false, false] }), 0, "Trailing AI triggers Wing Power Play in late ends");
+  assert.equal(chooseCall({ mode: "doubles", stones: [makeStone(0, HOUSE.x, HOUSE.y)], thrown: 1, hammer: 1 }, 1).kind !== "takeout", true, "Rosa respects Mixed Doubles 3-rock no-knockout rule");
+
+  // (c) Progressive End-by-End Pebble Wear slows center draws & increases curl bite by End 8:
+  assert.equal(pebbleWearOf({ mode: "ai", end: 1 }), 0);
+  assert.equal(pebbleWearOf({ mode: "ai", end: 8 }), 1);
+  const freshSim = simulateShot([], -0.022, 982, 1, false, 0, null, { iceOpts: { ...iceInfo({ iceType: "pebble" }), wear: 0 } });
+  const wornSim = simulateShot([], -0.022, 982, 1, false, 0, null, { iceOpts: { ...iceInfo({ iceType: "pebble" }), wear: 1 } });
+  assert.ok(wornSim.end.x < freshSim.end.x - 45, `End 8 worn center pebble slows draw (${freshSim.end.x.toFixed(1)} -> ${wornSim.end.x.toFixed(1)})`);
+  assert.ok(wornSim.end.y > freshSim.end.y + 4, `End 8 worn center pebble increases curl bite (${freshSim.end.y.toFixed(1)} -> ${wornSim.end.y.toFixed(1)})`);
+
+  // (d) Skip's Broom Target verbal call, Inset coordinate projection, Caliper Measure & Kick camera/UI:
+  const call = computeSkipCall({ skipBroom: { x: HOUSE.x, y: HOUSE.y }, aim: { spin: 1 }, iceType: "pebble" });
+  assert.ok(call && call.aimY < HOUSE.y - 40 && call.text.includes("LEFT"), `Skip call computes left curl compensation: ${call?.text}`);
+  const insBack = insetToWorld({ x: 1146, y: 152 });
+  assert.ok(Math.abs(insBack.x - HOUSE.x) < 1 && Math.abs(insBack.y - HOUSE.y) < 1, "insetToWorld maps HOUSE inset pin back to world button");
+
+  const tightA = makeStone(0, HOUSE.x + 28, HOUSE.y);
+  const tightB = makeStone(1, HOUSE.x + 33, HOUSE.y);
+  const cal = needsCaliperMeasure([tightA, tightB]);
+  assert.ok(cal && cal.winnerTeam === 0 && cal.diffPx === 5, "needsCaliperMeasure triggers on <= 11 px tight finishes");
+  assert.equal(needsCaliperMeasure([tightA, makeStone(1, HOUSE.x + 65, HOUSE.y)]), null, "Wide finishes skip caliper measure");
+
+  const kickCam = nextCameraX({ phase: "kick", kick: { x: 520 }, camera: { x: HACK_CAM_X, mode: "follow", overview: false } }, 0.25);
+  assert.ok(kickCam > HACK_CAM_X, "Camera tracks curler kicking out toward near hog line");
+  const mIds = new Set(overlayButtons({ screen: "menu", unlockedRivals: 2 }).map((b) => b.id));
+  assert.ok(mIds.has("doubles") && mIds.has("releaseMode"), "Title menu exposes Mixed Doubles and Kick Release Timing toggle");
+  assert.ok(hudIds.has("kickToggle") && hudIds.has("powerPlay"), "HUD exposes Kick Timing toggle and Mixed Doubles Power Play button");
 }
 
 console.log("all sim checks passed");
